@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "Quyền tối thiểu cho cửa sổ chính. Cửa sổ Claude (webview claude.ai) không nằm trong danh sách này nên không có quyền gọi IPC của ứng dụng.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "clipboard-manager:allow-write-text"
+  ]
+}

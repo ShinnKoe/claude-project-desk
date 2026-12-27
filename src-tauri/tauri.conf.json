@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Claude Project Desk",
+  "version": "0.1.0",
+  "identifier": "com.claudeprojectdesk.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-mingit.ps1",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Claude Project Desk",
+        "width": 1480,
+        "height": 920,
+        "minWidth": 1080,
+        "minHeight": 680,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#0b0d12",
+        "theme": "Dark",
+        "dragDropEnabled": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://localhost:1420 ws://localhost:1420"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "mingit/": "mingit/"
+    },
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "Claude Project Desk",
+    "copyright": "Copyright © 2026 Claude Project Desk contributors",
+    "shortDescription": "Studio code và Claude trong cùng một ứng dụng",
+    "longDescription": "Claude Project Desk ghép studio code (cây file, Monaco, tìm kiếm, diff, terminal, Git) với khung Claude (WebView2, profile riêng) trong một ứng dụng desktop. Bạn tự đăng nhập và tự chat; ứng dụng không tự động hóa claude.ai.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/installer.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "startMenuFolder": "Claude Project Desk",
+        "compression": "lzma"
+      }
+    }
+  }
+}

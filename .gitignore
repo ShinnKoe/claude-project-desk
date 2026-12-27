@@ -1,0 +1,36 @@
+# Dependencies / build output
+node_modules/
+dist/
+dist-installer/
+*.tsbuildinfo
+.vite/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/mingit/*
+!src-tauri/mingit/README.txt
+**/*.rs.bk
+
+# Local runtime data — never commit browser sessions, tokens or downloads
+.claude-project.json
+*.local
+.env
+.env.*
+!.env.example
+
+# Logs & editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Signing material
+*.pem
+*.pfx
+*.p12
+*.cer
+*.key
