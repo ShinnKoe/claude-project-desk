@@ -280,7 +280,7 @@ def make_nsis_images(app: Image.Image) -> None:
     sd.rounded_rectangle((20, 226, 144, 228), radius=1, fill=(124, 92, 255))
     sd.text((20, 242), "Studio code + Claude", font=font(10, bold=False), fill=(200, 210, 235))
     sd.text((20, 260), "Tự đăng nhập. Tự chat.", font=font(10, bold=False), fill=(150, 165, 200))
-    sd.text((20, 286), "v0.1.0", font=font(9, bold=False), fill=(110, 124, 160))
+    sd.text((20, 286), "v0.2.0", font=font(9, bold=False), fill=(110, 124, 160))
     side.save(TAURI_ICONS / "nsis-sidebar.bmp", format="BMP")
 
 

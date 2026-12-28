@@ -15,6 +15,40 @@ fn running() -> &'static Mutex<HashMap<String, u32>> {
     RUNNING.get_or_init(Default::default)
 }
 
+/// File log của lần build, ghi ngay từng dòng.
+type LogFile = std::sync::Arc<Mutex<Option<std::fs::File>>>;
+
+fn write_log(log: &LogFile, line: &str) {
+    if let Ok(mut guard) = log.lock() {
+        if let Some(file) = guard.as_mut() {
+            let _ = std::io::Write::write_all(file, format!("{}\r\n", line).as_bytes());
+        }
+    }
+}
+
+/// Tạo <dự án>/build-logs/build-<thời gian>.log và dọn log cũ hơn 7 ngày.
+fn new_log(container: &Path) -> LogFile {
+    crate::tools::purge_trash(container);
+    let dir = container.join("build-logs");
+    let _ = std::fs::create_dir_all(&dir);
+    let week = std::time::Duration::from_secs(7 * 24 * 3600);
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|age| age > week)
+            .unwrap_or(false);
+        if old && name.starts_with("build-") && name.ends_with(".log") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    let path = dir.join(format!("build-{}.log", crate::util::now_compact()));
+    std::sync::Arc::new(Mutex::new(std::fs::File::create(path).ok()))
+}
+
 /// Thư mục cache: không chép từ source, không xóa trong build.
 fn is_cache(parent: &Path, name: &str) -> bool {
     matches!(name, "node_modules" | ".gradle" | ".venv")
@@ -79,10 +113,11 @@ fn command_for(file: &str) -> AppResult<(&'static str, Vec<String>)> {
     })
 }
 
-fn pipe(app: AppHandle, project_id: String, stream: impl Read + Send + 'static) -> std::thread::JoinHandle<()> {
+fn pipe(app: AppHandle, project_id: String, log: LogFile, stream: impl Read + Send + 'static) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let text = String::from_utf8_lossy(&line).trim_end().to_string();
+            write_log(&log, &text);
             let _ = app.emit("build://line", json!({ "projectId": project_id, "line": text }));
         }
     })
@@ -111,9 +146,11 @@ impl AppState {
             map.insert(project_id.to_string(), 0);
         }
         let id = project_id.to_string();
+        let log = new_log(source.parent().ok_or("Thiếu thư mục dự án.")?);
         let package = file.ends_with("package.json");
         std::thread::spawn(move || {
             let say = |line: String| {
+                write_log(&log, &line);
                 let _ = app.emit("build://line", json!({ "projectId": id, "line": line }));
             };
             let result = (|| -> AppResult<i32> {
@@ -154,8 +191,8 @@ impl AppState {
                     }
                 }
                 let readers = [
-                    child.stdout.take().map(|s| pipe(app.clone(), id.clone(), s)),
-                    child.stderr.take().map(|s| pipe(app.clone(), id.clone(), s)),
+                    child.stdout.take().map(|s| pipe(app.clone(), id.clone(), log.clone(), s)),
+                    child.stderr.take().map(|s| pipe(app.clone(), id.clone(), log.clone(), s)),
                 ];
                 let status = child.wait().map_err(|e| e.to_string())?;
                 for reader in readers.into_iter().flatten() {

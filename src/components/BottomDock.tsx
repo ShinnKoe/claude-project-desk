@@ -1,12 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { Eraser, ScrollText, SquareTerminal, Trash2, X, Hammer,
-  Square,
-} from 'lucide-react';
+import { Copy, FileText, FolderOpen, ScrollText, SquareTerminal, Trash2, X, Hammer, Square } from 'lucide-react';
 import { runBuild, stopBuild } from '../build';
-import { apiTerminalClose, apiTerminalResize, apiTerminalStart, apiTerminalWrite } from '../api';
+import { apiTerminalClose, apiTerminalResize, apiTerminalStart, apiTerminalWrite, copyToClipboard } from '../api';
 import { useDesk } from '../store';
 import { cx, errorMessage, formatTime } from '../utils';
 
@@ -167,7 +166,7 @@ function LogView() {
   return (
     <div className="log-view">
       {logs.map((entry) => (
-        <div key={entry.id} className={cx('log-row', entry.kind, entry.message.startsWith('│') && 'term')}>
+        <div key={entry.id} className={cx('log-row', entry.kind)}>
           <span className="log-time">{formatTime(entry.at)}</span>
           <span className="log-dot" />
           <span className="log-msg">{entry.message}</span>
@@ -178,6 +177,48 @@ function LogView() {
   );
 }
 
+function BuildLogView() {
+  const lines = useDesk((s) => s.buildLogs);
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [lines]);
+  if (lines.length === 0) {
+    return (
+      <div className="log-empty">
+        <Hammer size={22} />
+        <p>Chưa có lần build nào.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="log-view build-log">
+      {lines.join('\n')}
+      <div ref={endRef} />
+    </div>
+  );
+}
+
+/** Thời gian build đang chạy, hoặc kết quả và thời gian của lần gần nhất. */
+function BuildTime({ projectId }: { projectId: string }) {
+  const info = useDesk((s) => s.buildInfo[projectId]);
+  const [now, setNow] = useState(Date.now());
+  const running = !!info && info.end === undefined;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  if (!info) return null;
+  const seconds = Math.max(0, Math.floor(((info.end ?? now) - info.start) / 1000));
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return (
+    <span style={{ color: running ? 'var(--text-3)' : info.ok ? 'var(--green)' : 'var(--red)', fontSize: 12 }}>
+      {running ? time : `${info.ok ? '✓' : '✗'} ${time}`}
+    </span>
+  );
+}
+
 export function BottomDock() {
   const projectId = useDesk((s) => s.activeProjectId);
   const bottomTab = useDesk((s) => s.bottomTab);
@@ -185,6 +226,18 @@ export function BottomDock() {
   const toggleBottom = useDesk((s) => s.toggleBottom);
   const logs = useDesk((s) => s.logs);
   const clearLogs = useDesk((s) => s.clearLogs);
+  const hasBuildLog = useDesk((s) => s.buildLogs.length > 0);
+  const toast = useDesk((s) => s.toast);
+
+  const copyErrors = () => {
+    const text = logs.filter((e) => e.kind === 'error').map((e) => e.message).join('\n\n');
+    void copyToClipboard(text).then(() => toast('success', 'Đã copy toàn bộ lỗi.'));
+  };
+  const copyBuildLog = () => {
+    void invoke<string>('copy_build_log', { projectId })
+      .then((name) => toast('success', `Đã copy file ${name}, bấm Ctrl+V để dán.`))
+      .catch((error) => toast('error', errorMessage(error)));
+  };
   const building = useDesk((s) => !!projectId && s.buildRunning.includes(projectId));
 
   return (
@@ -205,6 +258,13 @@ export function BottomDock() {
           <ScrollText size={14} /> Nhật ký hoạt động
           {logs.length > 0 && <span className="badge">{logs.length}</span>}
         </button>
+        <button
+          type="button"
+          className={cx('dock-tab', bottomTab === 'build' && 'active')}
+          onClick={() => setBottomTab('build')}
+        >
+          <Hammer size={14} /> Nhật ký build
+        </button>
         <span className="dock-spacer" />
         {projectId && (
           <button
@@ -217,6 +277,27 @@ export function BottomDock() {
             {building ? 'Dừng' : 'Build'}
           </button>
         )}
+        {bottomTab === 'log' && logs.some((e) => e.kind === 'error') && (
+          <button type="button" className="dock-action" onClick={copyErrors} title="Copy tất cả lỗi báo đỏ">
+            <Copy size={13} color="var(--red)" /> Copy lỗi
+          </button>
+        )}
+        {projectId && <BuildTime projectId={projectId} />}
+        {bottomTab === 'build' && projectId && (
+          <button
+            type="button"
+            className="dock-action"
+            onClick={() => void invoke('open_build_logs', { projectId }).catch((e) => toast('error', errorMessage(e)))}
+            title="Mở thư mục build-logs"
+          >
+            <FolderOpen size={13} color="var(--amber)" /> Thư mục log
+          </button>
+        )}
+        {bottomTab === 'build' && projectId && hasBuildLog && (
+          <button type="button" className="dock-action" onClick={copyBuildLog} title="Copy file log đầy đủ của lần build mới nhất">
+            <FileText size={13} color="var(--amber)" /> Copy log
+          </button>
+        )}
         {bottomTab === 'log' && logs.length > 0 && (
           <button type="button" className="dock-action" onClick={clearLogs} title="Xóa toàn bộ nhật ký">
             <Trash2 size={13} /> Xóa
@@ -224,7 +305,7 @@ export function BottomDock() {
         )}
         {bottomTab === 'terminal' && (
           <span className="dock-hint">
-            <Eraser size={12} /> PowerShell thật (ConPTY) tại thư mục gốc dự án
+            PowerShell thật (ConPTY) tại thư mục gốc dự án
           </span>
         )}
         <button
@@ -248,6 +329,7 @@ export function BottomDock() {
           )
         )}
         {bottomTab === 'log' && <LogView />}
+        {bottomTab === 'build' && <BuildLogView />}
       </div>
     </footer>
   );

@@ -85,9 +85,9 @@ Claude Project Desk ghép một studio lập trình gọn nhẹ (cây file, nhi�
 
 ### Từ bản phát hành
 
-1. Chạy `release/Claude-Project-Desk-0.1.0-setup.exe`.
+1. Chạy `release/Claude-Project-Desk-0.2.0-setup.exe`.
 2. Bộ cài cài cho từng người dùng (`currentUser`, không cần quyền admin), tạo lối tắt Start Menu và đăng ký ứng dụng trong Windows (Add/Remove Programs).
-3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.1.0-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
+3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.2.0-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
 
 Bản cài NSIS dùng ngôn ngữ trình cài đặt tiếng Anh; giao diện ứng dụng là tiếng Việt.
 
@@ -129,13 +129,13 @@ build-setup.bat
 
 Script kiểm tra Node/Rust, cài dependencies nếu cần, chạy test frontend + Rust, gọi `npm run tauri build`, rồi sao chép kết quả vào:
 
-- `release\Claude-Project-Desk-0.1.0-setup.exe`
-- `release\Claude-Project-Desk-0.1.0-portable.exe`
+- `release\Claude-Project-Desk-0.2.0-setup.exe`
+- `release\Claude-Project-Desk-0.2.0-portable.exe`
 
 Sản phẩm gốc sau khi build nằm ở:
 
 - `src-tauri\target\release\claude-project-desk.exe`
-- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.1.0_x64-setup.exe`
+- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.2.0_x64-setup.exe`
 
 ### CI (GitHub Actions)
 

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -437,11 +438,32 @@ export function GitPanel() {
               className={cx('btn small primary')}
               disabled={!status.has_remote || publishing.phase === 'pushing' || !!busy}
               onClick={() => void pushActive()}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const id = useDesk.getState().activeProjectId;
+                if (!id || !hasToken) return;
+                useDesk.getState().askConfirm({
+                  title: 'Đồng bộ 1:1 lên GitHub?',
+                  message:
+                    'GitHub sẽ giống hệt source trên máy (trừ .git và file trong .gitignore). File chỉ có trên GitHub sẽ bị gỡ, nhưng vẫn còn trong lịch sử commit.',
+                  confirmLabel: 'Đồng bộ 1:1',
+                  danger: true,
+                  onConfirm: async () => {
+                    try {
+                      await invoke('git_push_mirror', { projectId: id });
+                      useDesk.getState().toast('success', 'Đã đồng bộ 1:1 lên GitHub.');
+                    } catch (error) {
+                      useDesk.getState().toast('error', errorMessage(error));
+                    }
+                    await useDesk.getState().refreshGit(id);
+                  },
+                });
+              }}
               title={
                 !hasToken
                   ? MSG_NO_GITHUB_TOKEN
                   : status.has_remote
-                    ? 'Push nhánh hiện tại lên GitHub'
+                    ? 'Push nhánh hiện tại. Chuột phải: Đồng bộ 1:1'
                     : 'Chưa có remote origin'
               }
             >

@@ -164,7 +164,9 @@ interface DeskState {
   studioRatio: number;
   bottomOpen: boolean;
   bottomHeight: number;
-  bottomTab: 'terminal' | 'log';
+  bottomTab: 'terminal' | 'log' | 'build';
+  buildLogs: string[];
+  buildInfo: Record<string, { start: number; end?: number; ok?: boolean }>;
   sidePanel: 'files' | 'search' | 'git';
   dropActive: boolean;
   buildRunning: string[];
@@ -212,9 +214,9 @@ interface DeskState {
   setShowStudio: (value: boolean) => void;
   setShowClaude: (value: boolean) => void;
   setStudioRatio: (ratio: number) => void;
-  toggleBottom: (open?: boolean, tab?: 'terminal' | 'log') => void;
+  toggleBottom: (open?: boolean, tab?: 'terminal' | 'log' | 'build') => void;
   setBottomHeight: (h: number) => void;
-  setBottomTab: (tab: 'terminal' | 'log') => void;
+  setBottomTab: (tab: 'terminal' | 'log' | 'build') => void;
   setSidePanel: (panel: 'files' | 'search' | 'git') => void;
   setDropActive: (value: boolean) => void;
 
@@ -282,6 +284,8 @@ export const useDesk = create<DeskState>((set, get) => ({
   bottomOpen: true,
   bottomHeight: 240,
   bottomTab: 'terminal',
+  buildLogs: [],
+  buildInfo: {},
   sidePanel: 'files',
   dropActive: false,
   buildRunning: [],

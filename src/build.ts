@@ -8,27 +8,44 @@ export const isRunnable = (path: string) => /(\.(bat|cmd|ps1|py|sh)|(^|\/)packag
 const key = (projectId: string) => `cpd-build-command:${projectId}`;
 let queue: string[] = [];
 let timer: number | null = null;
-let seq = 1_000_000_000;
+/** Các dòng báo lỗi của lần build đang chạy, để tóm tắt sang Nhật ký hoạt động. */
+let errors: string[] = [];
 
 function flush() {
   timer = null;
-  const at = new Date().toISOString();
-  const lines = queue.map((line) => ({ id: ++seq, at, kind: 'info' as const, message: `│ ${line}` }));
+  const lines = queue;
   queue = [];
-  useDesk.setState((s) => ({ logs: [...s.logs, ...lines].slice(-3000) }));
+  useDesk.setState((s) => ({ buildLogs: [...s.buildLogs, ...lines].slice(-100) }));
 }
 
 void listen<{ line: string }>('build://line', (event) => {
   // eslint-disable-next-line no-control-regex
-  queue.push(event.payload.line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, ''));
+  const line = event.payload.line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+  queue.push(line);
+  if (/\berror\b|\bfailed\b|lỗi|không (chạy|chép|tìm) được/i.test(line)) errors = [...errors, line].slice(-40);
   if (timer === null) timer = window.setTimeout(flush, 150);
 });
 
 void listen<{ projectId: string; code: number }>('build://done', (event) => {
   flush();
   const { code } = event.payload;
-  useDesk.setState((s) => ({ buildRunning: s.buildRunning.filter((id) => id !== event.payload.projectId) }));
-  useDesk.getState().log(code === 0 ? 'ok' : 'error', code === 0 ? 'Build thành công.' : `Build thất bại (mã ${code}).`);
+  const { projectId } = event.payload;
+  useDesk.setState((s) => ({
+    buildRunning: s.buildRunning.filter((id) => id !== projectId),
+    buildInfo: {
+      ...s.buildInfo,
+      [projectId]: { start: s.buildInfo[projectId]?.start ?? Date.now(), end: Date.now(), ok: code === 0 },
+    },
+  }));
+  const desk = useDesk.getState();
+  if (code === 0) {
+    desk.log('ok', 'Build thành công.');
+  } else {
+    // Chỉ lấy các dòng báo lỗi; không khớp dòng nào mới lấy vài dòng cuối.
+    const detail = errors.length ? errors : desk.buildLogs.slice(-15);
+    desk.log('error', [`Build thất bại (mã ${code}).`, ...detail].join('\n'));
+  }
+  errors = [];
 });
 
 /** Không truyền file = chạy lệnh mặc định. Lần chạy đầu tiên được nhớ làm mặc định. */
@@ -43,8 +60,13 @@ export async function runBuild(projectId: string, file?: string) {
     desk.toast('warn', 'Còn file chưa lưu. Hãy lưu trước khi build.');
     return;
   }
-  desk.toggleBottom(true, 'log');
-  useDesk.setState((s) => ({ buildRunning: [...s.buildRunning, projectId] }));
+  desk.toggleBottom(true, 'build');
+  errors = [];
+  useDesk.setState({ buildLogs: [] });
+  useDesk.setState((s) => ({
+    buildRunning: [...s.buildRunning, projectId],
+    buildInfo: { ...s.buildInfo, [projectId]: { start: Date.now() } },
+  }));
   try {
     await invoke('build_start', { projectId, file: command });
     if (!localStorage.getItem(key(projectId))) localStorage.setItem(key(projectId), command);

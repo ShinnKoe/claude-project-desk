@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { FolderOpen, Package, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, FolderOpen, Package, RefreshCw, Trash2 } from 'lucide-react';
 import { useDesk } from '../store';
 import { errorMessage } from '../utils';
 
 export function ReleaseList({ projectId }: { projectId: string }) {
   const [files, setFiles] = useState<{ path: string; size: number }[]>([]);
+  /** Thư mục người dùng đã bấm mở/đóng; mặc định chỉ mở bản mới nhất. */
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const running = useDesk((s) => s.buildRunning.includes(projectId));
   const askConfirm = useDesk((s) => s.askConfirm);
   const toast = useDesk((s) => s.toast);
@@ -38,12 +40,28 @@ export function ReleaseList({ projectId }: { projectId: string }) {
         <RefreshCw size={13} /> Tải lại
       </button>
       {!files.length && <div className="tree-empty">Chưa có sản phẩm. Hãy chạy Build.</div>}
-      {files.map((f) => (
+      {[...new Set(files.map((f) => f.path.split('/')[0]))].map((folder, index) => {
+        const open_ = toggled[folder] ?? index === 0;
+        return (
+          <div key={folder}>
+            <button
+              type="button"
+              className="release-folder"
+              onClick={() => setToggled((t) => ({ ...t, [folder]: !open_ }))}
+            >
+              {open_ ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {open_ ? <FolderOpen size={14} color="var(--amber)" /> : <Folder size={14} color="var(--amber)" />}
+              <span>{folder}</span>
+            </button>
+            {open_ &&
+              files
+                .filter((f) => f.path.startsWith(`${folder}/`))
+                .map((f) => (
         <div key={f.path} className="release-row">
           <button type="button" className="release-name" onClick={() => open(f.path)}>
-            <Package size={14} color="var(--accent)" />
+            <Package size={20} color="var(--accent)" />
             <span>
-              {f.path}
+              {f.path.slice(f.path.indexOf('/') + 1)}
               <small>{(f.size / 1048576).toFixed(2)} MB</small>
             </span>
           </button>
@@ -67,7 +85,10 @@ export function ReleaseList({ projectId }: { projectId: string }) {
             <Trash2 size={13} color="var(--red)" />
           </button>
         </div>
-      ))}
+                ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -12,18 +12,24 @@ import {
   FileText,
   FileType,
   Hammer,
+  Eraser,
+  Copy,
+  Download,
+  FolderOpen,
+  Trash2,
   Link as LinkIcon,
   SquarePen,
   Folder,
-  FolderOpen,
   FolderPlus,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
 import { apiCreateEntry, copyToClipboard } from '../api';
+import { invoke } from '@tauri-apps/api/core';
 import { isRunnable, runBuild } from '../build';
 import { ReleaseList } from './ReleaseList';
+import { deletePath, movePath, redoFs, undoFs } from '../fsHistory';
 import { useDesk } from '../store';
 import type { FileNode } from '../types';
 import { cx, errorMessage, extName, baseName } from '../utils';
@@ -92,10 +98,13 @@ export function FileTree() {
   const refreshTree = useDesk((s) => s.refreshTree);
   const openFile = useDesk((s) => s.openFile);
   const toast = useDesk((s) => s.toast);
+  const askConfirm = useDesk((s) => s.askConfirm);
+  const [zipping, setZipping] = useState(false);
   const log = useDesk((s) => s.log);
 
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [filter, setFilter] = useState('');
+  const [dirMenu, setDirMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [releaseView, setReleaseView] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState<'file' | 'dir' | null>(null);
@@ -116,6 +125,17 @@ export function FileTree() {
   const fileCount = useMemo(() => countNodes(tree?.nodes ?? []), [tree]);
 
   if (!projectId) return null;
+
+  const run = async (command: string, args: object, done: string) => {
+    try {
+      const result = await invoke<string | null>(command, { projectId, ...args });
+      toast('success', result ? `${done} ${result}` : done);
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+  };
+  const fileAction = (path: string, action: string, done: string) =>
+    run('source_file_action', { path, action }, done);
 
   const viewSwitch = (
     <div className="view-switch">
@@ -194,6 +214,8 @@ export function FileTree() {
             <button
               type="button"
               className="tree-row dir"
+              data-path={node.path}
+              data-dir="1"
               style={{ paddingLeft: 8 + depth * 12 }}
               onClick={() => toggle(node.path)}
               title={node.path}
@@ -220,6 +242,7 @@ export function FileTree() {
           key={node.path}
           type="button"
           className={cx('tree-row file', active && 'active')}
+          data-path={node.path}
           style={{ paddingLeft: 8 + depth * 12 + 17 }}
           onClick={() => void openFile(node.path)}
           onContextMenu={(e) => {
@@ -243,11 +266,27 @@ export function FileTree() {
         <div className="ctx-backdrop" onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))}>
           <div
             className="ctx-menu"
-            style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 130) }}
+            style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 290) }}
           >
             {isRunnable(menu.path) && projectId && (
               <button type="button" onClick={() => void runBuild(projectId, menu.path)}>
                 <Hammer size={14} color="var(--accent)" /> Run build
+              </button>
+            )}
+            {isRunnable(menu.path) && projectId && (
+              <button
+                type="button"
+                onClick={() =>
+                  askConfirm({
+                    title: 'Build sạch?',
+                    message: 'Xóa toàn bộ build/ gồm cả node_modules, target. Sau đó chọn Run build để build lại từ đầu.',
+                    confirmLabel: 'Xóa build/',
+                    danger: true,
+                    onConfirm: () => run('build_clean', {}, 'Đã xóa build/.'),
+                  })
+                }
+              >
+                <Eraser size={14} /> Build sạch
               </button>
             )}
             <button type="button" onClick={() => void openFile(menu.path)}>
@@ -260,6 +299,18 @@ export function FileTree() {
               }
             >
               <LinkIcon size={14} color="var(--cyan)" /> Copy đường dẫn
+            </button>
+            <button type="button" onClick={() => void fileAction(menu.path, 'reveal', 'Đã mở vị trí.')}>
+              <FolderOpen size={14} color="var(--amber)" /> Mở vị trí
+            </button>
+            <button type="button" onClick={() => void fileAction(menu.path, 'copy', 'Đã copy file.')}>
+              <Copy size={14} color="var(--blue)" /> Copy file
+            </button>
+            <button type="button" onClick={() => void fileAction(menu.path, 'download', 'Đã chép vào Downloads.')}>
+              <Download size={14} color="var(--blue)" /> Chép vào Downloads
+            </button>
+            <button type="button" onClick={() => projectId && void deletePath(projectId, menu.path)}>
+              <Trash2 size={14} color="var(--red)" /> Xóa (Del)
             </button>
           </div>
         </div>
@@ -311,6 +362,18 @@ export function FileTree() {
         >
           <RefreshCw size={14} className={loading ? 'spin' : undefined} />
         </button>
+        <button
+          type="button"
+          className="icon-btn"
+          disabled={zipping}
+          title={zipping ? 'Đang nén…' : 'Copy source (zip vào clipboard, bỏ .git, cache, .env)'}
+          onClick={() => {
+            setZipping(true);
+            void run('copy_source', {}, 'Đã copy, bấm Ctrl+V để dán:').finally(() => setZipping(false));
+          }}
+        >
+          {zipping ? <Spinner size={14} /> : <FileArchive size={14} color="var(--amber)" />}
+        </button>
       </div>
 
       {creating && (
@@ -340,7 +403,60 @@ export function FileTree() {
         </form>
       )}
 
-      <div className="tree-scroll">
+      <div
+        className="tree-scroll"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (!projectId) return;
+          const key = e.key.toLowerCase();
+          const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]');
+          if (key === 'delete' && row) void deletePath(projectId, row.dataset.path!);
+          else if (e.ctrlKey && key === 'z' && !e.shiftKey) void undoFs(projectId);
+          else if (e.ctrlKey && (key === 'y' || (key === 'z' && e.shiftKey))) void redoFs(projectId);
+          else return;
+          e.preventDefault();
+        }}
+        onContextMenu={(e) => {
+          const row = (e.target as HTMLElement).closest<HTMLElement>('[data-dir]');
+          if (!row) return;
+          e.preventDefault();
+          setDirMenu({ x: e.clientX, y: e.clientY, path: row.dataset.path! });
+        }}
+        onMouseDown={(e) => {
+          // Kéo thả bằng chuột: Tauri chặn kéo thả HTML5 trên Windows.
+          const source = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
+          if (e.button !== 0 || !source || !projectId) return;
+          const { clientX, clientY } = e;
+          const up = (event: MouseEvent) => {
+            window.removeEventListener('mouseup', up);
+            document.body.style.cursor = '';
+            if (Math.hypot(event.clientX - clientX, event.clientY - clientY) < 8) return;
+            const element = event.target as HTMLElement;
+            if (!element.closest('.tree-scroll')) return;
+            // Thả lên thư mục = vào thư mục đó; lên file = cùng thư mục; chỗ trống = gốc.
+            const row = element.closest<HTMLElement>('[data-path]');
+            const target = row?.dataset.path ?? '';
+            movePath(projectId, source, row?.dataset.dir ? target : target.split('/').slice(0, -1).join('/'));
+          };
+          document.body.style.cursor = 'grabbing';
+          window.addEventListener('mouseup', up);
+        }}
+      >
+        {dirMenu && (
+          <div className="ctx-backdrop" onClick={() => setDirMenu(null)}>
+            <div
+              className="ctx-menu"
+              style={{ left: Math.min(dirMenu.x, window.innerWidth - 220), top: Math.min(dirMenu.y, window.innerHeight - 90) }}
+            >
+              <button type="button" onClick={() => void copyToClipboard(dirMenu.path)}>
+                <LinkIcon size={14} color="var(--cyan)" /> Copy đường dẫn
+              </button>
+              <button type="button" onClick={() => projectId && void deletePath(projectId, dirMenu.path)}>
+                <Trash2 size={14} color="var(--red)" /> Xóa (Del)
+              </button>
+            </div>
+          </div>
+        )}
         {!tree && loading && (
           <div className="side-loading">
             <Spinner /> Đang đọc cây thư mục…

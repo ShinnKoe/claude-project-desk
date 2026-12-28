@@ -5,6 +5,7 @@ mod git;
 mod buildrun;
 mod layout;
 mod release;
+mod tools;
 mod github;
 mod paths;
 mod profiles;
@@ -293,6 +294,16 @@ fn git_push(state: State<'_, AppState>, project_id: String) -> Result<GitActionR
 }
 
 #[tauri::command(async)]
+fn git_push_mirror(state: State<'_, AppState>, project_id: String) -> Result<GitActionResult, String> {
+    state.git_push_mirror(&project_id)
+}
+
+#[tauri::command(async)]
+fn fs_move(state: State<'_, AppState>, project_id: String, from: String, to: String) -> Result<(), String> {
+    state.fs_move(&project_id, &from, &to)
+}
+
+#[tauri::command(async)]
 fn git_file_diff(
     state: State<'_, AppState>,
     project_id: String,
@@ -443,6 +454,31 @@ fn build_start(app: AppHandle, state: State<'_, AppState>, project_id: String, f
 #[tauri::command(async)]
 fn build_stop(state: State<'_, AppState>, project_id: String) {
     state.build_stop(&project_id)
+}
+
+#[tauri::command(async)]
+fn copy_source(state: State<'_, AppState>, project_id: String) -> Result<String, String> {
+    state.copy_source(&project_id)
+}
+
+#[tauri::command(async)]
+fn source_file_action(state: State<'_, AppState>, project_id: String, path: String, action: String) -> Result<(), String> {
+    state.source_file_action(&project_id, &path, &action)
+}
+
+#[tauri::command(async)]
+fn build_clean(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+    state.build_clean(&project_id)
+}
+
+#[tauri::command(async)]
+fn copy_build_log(state: State<'_, AppState>, project_id: String) -> Result<String, String> {
+    state.copy_build_log(&project_id)
+}
+
+#[tauri::command(async)]
+fn open_build_logs(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+    state.open_build_logs(&project_id)
 }
 
 #[tauri::command(async)]
@@ -601,6 +637,8 @@ pub fn run() {
             git_commit,
             git_pull,
             git_push,
+            git_push_mirror,
+            fs_move,
             git_file_diff,
             github_add_account,
             github_fetch_identity,
@@ -620,6 +658,11 @@ pub fn run() {
             claude_pin_chat,
             build_start,
             build_stop,
+            copy_source,
+            source_file_action,
+            build_clean,
+            copy_build_log,
+            open_build_logs,
             release_list,
             release_action,
             layout_pending,

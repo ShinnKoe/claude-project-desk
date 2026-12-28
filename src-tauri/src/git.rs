@@ -911,6 +911,36 @@ impl AppState {
         self.action_result(root, &output, token.as_deref())
     }
 
+    /// Đồng bộ 1:1: GitHub giống hệt source trên máy (theo .gitignore), không force push,
+    /// lịch sử cũ vẫn còn nên khôi phục được.
+    pub fn git_push_mirror(&self, project_id: &str) -> AppResult<GitActionResult> {
+        let ctx = self.project_context(project_id)?;
+        let status = self.collect_status(&ctx.root)?;
+        let branch = match status.branch.clone() {
+            Some(branch) if status.has_remote && !status.detached => branch,
+            _ => return Err("Cần có remote 'origin' và đang ở một nhánh.".into()),
+        };
+        if ctx.root.join(".git").join("MERGE_HEAD").exists() {
+            return Err("Đang có một lần gộp dang dở, hãy xử lý trước.".into());
+        }
+        if !status.files.is_empty() || !status.head_exists {
+            self.git_commit(project_id, "Đồng bộ 1:1 từ Claude Project Desk", true)?;
+        }
+        let token = self.active_github_token()?;
+        let identity = self.commit_identity(&ctx.root)?;
+        let configs: Vec<(&str, &str)> = identity.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let git = |args: &[&str]| run_git(&ctx.root, &self.app_data_dir, args, Some(&token), &configs);
+        // Nhánh chưa có trên GitHub thì fetch lỗi: push thẳng là đủ.
+        if git(&["fetch", "origin", &branch])?.success {
+            // -s ours: nội dung giữ nguyên bản trên máy, bản GitHub chỉ thành commit cha.
+            let merge = git(&["merge", "-s", "ours", "--no-edit", "--allow-unrelated-histories", "FETCH_HEAD"])?;
+            if !merge.success {
+                return Err(git_failure("Không đồng bộ được", &merge, Some(&token)));
+            }
+        }
+        self.git_push(project_id)
+    }
+
     pub fn git_push(&self, project_id: &str) -> AppResult<GitActionResult> {
         let ctx = self.require_repo(project_id)?;
         ensure_project_file_excluded(&ctx.root, PROJECT_FILE_NAME)?;
