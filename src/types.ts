@@ -27,6 +27,9 @@ export interface Profile {
 
 export interface Settings {
   downloads_root: string | null;
+  open_last_project?: boolean;
+  auto_open_claude?: boolean | null;
+  projects_folder?: string | null;
 }
 
 export interface GithubAccount {

@@ -1,6 +1,6 @@
 [package]
 name = "claude-project-desk"
-version = "0.2.2"
+version = "0.2.3"
 description = "Studio code và Claude trong cùng một ứng dụng desktop"
 authors = ["Claude Project Desk contributors"]
 license = "MIT"

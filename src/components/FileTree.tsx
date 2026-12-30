@@ -12,6 +12,7 @@ import {
   FileText,
   FileType,
   Hammer,
+  ImagePlus,
   Eraser,
   Copy,
   Download,
@@ -29,6 +30,7 @@ import { apiCreateEntry, copyToClipboard } from '../api';
 import { invoke } from '@tauri-apps/api/core';
 import { isRunnable, runBuild } from '../build';
 import { ReleaseList } from './ReleaseList';
+import { setProjectIcon } from './ProjectIcon';
 import { copyOrCut, deletePath, movePath, pasteInto, redoFs, undoFs } from '../fsHistory';
 import { startTreeDrag } from '../treeDrag';
 import { useDesk } from '../store';
@@ -267,7 +269,7 @@ export function FileTree() {
         <div className="ctx-backdrop" onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))}>
           <div
             className="ctx-menu"
-            style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 290) }}
+            style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 330) }}
           >
             {isRunnable(menu.path) && projectId && (
               <button type="button" onClick={() => void runBuild(projectId, menu.path)}>
@@ -288,6 +290,19 @@ export function FileTree() {
                 }
               >
                 <Eraser size={14} /> Build sạch
+              </button>
+            )}
+            {/\.(png|jpe?g|webp)$/i.test(menu.path) && projectId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const root = useDesk.getState().projects.find((p) => p.id === projectId)?.source_path;
+                  void setProjectIcon(projectId, `${root}\\${menu.path.replace(/\//g, '\\')}`)
+                    .then(() => toast('success', 'Đã đặt làm icon dự án.'))
+                    .catch((error) => toast('error', errorMessage(error)));
+                }}
+              >
+                <ImagePlus size={14} color="var(--blue)" /> Dùng làm icon dự án
               </button>
             )}
             <button type="button" onClick={() => void openFile(menu.path)}>

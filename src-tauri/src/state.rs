@@ -42,7 +42,10 @@ pub struct ProjectFile {
     pub source_root: String,
     #[serde(default)]
     pub pinned: bool,
+    // File cũ có thể thiếu ngày: khi hiển thị sẽ lấy ngày tạo thư mục dự án.
+    #[serde(default)]
     pub created_at: String,
+    #[serde(default)]
     pub updated_at: String,
     #[serde(default)]
     pub profiles: Vec<ProjectProfileRef>,
@@ -214,6 +217,13 @@ pub struct Profile {
 pub struct Settings {
     #[serde(default)]
     pub downloads_root: Option<String>,
+    #[serde(default)]
+    pub open_last_project: bool,
+    /// None = mặc định (tự mở).
+    #[serde(default)]
+    pub auto_open_claude: Option<bool>,
+    #[serde(default)]
+    pub projects_folder: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -377,6 +387,17 @@ pub fn active_profile_for(library: &Library, file: &ProjectFile) -> Option<Strin
     file.profiles.first().map(|p| p.id.clone())
 }
 
+fn folder_created_at(file_path: &Path) -> String {
+    file_path
+        .parent()
+        .and_then(|dir| std::fs::metadata(dir).ok())
+        .and_then(|meta| meta.created().or_else(|_| meta.modified()).ok())
+        .map(|time| {
+            chrono::DateTime::<chrono::Utc>::from(time).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        })
+        .unwrap_or_default()
+}
+
 pub fn make_project_view(
     library: &Library,
     file: ProjectFile,
@@ -397,7 +418,11 @@ pub fn make_project_view(
         description: file.description,
         source_root: file.source_root,
         pinned: file.pinned,
-        created_at: file.created_at,
+        created_at: if file.created_at.is_empty() {
+            folder_created_at(file_path)
+        } else {
+            file.created_at
+        },
         updated_at: file.updated_at,
         profiles: file.profiles,
         file_path: path_string(file_path),

@@ -27,6 +27,7 @@ import { useDesk } from '../store';
 import { cx, errorMessage, formatDateTime } from '../utils';
 import { Modal, Notice, Spinner } from '../components/Modal';
 import { lastUsed } from '../profileUsage';
+import { SystemSettings } from './SystemSettings';
 import { selectActiveProject } from '../store';
 
 type SortKey = 'recent' | 'name' | 'most' | 'least';
@@ -68,6 +69,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [tab, setTab] = useState<'general' | 'system'>('general');
   const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem(SORT_KEY) as SortKey) || 'recent');
   const [expanded, setExpanded] = useState<string[]>([]);
   const inUseId = useDesk((s) => (s.showClaude ? selectActiveProject(s)?.active_profile_id ?? null : null));
@@ -217,6 +219,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="stack">
+        <div className="view-switch">
+          <button type="button" className={cx(tab === 'general' && 'active')} onClick={() => setTab('general')}>
+            Chung
+          </button>
+          <button type="button" className={cx(tab === 'system' && 'active')} onClick={() => setTab('system')}>
+            Hệ thống
+          </button>
+        </div>
+        {tab === 'system' ? (
+          <SystemSettings />
+        ) : (
+          <>
         <section>
           <h3 className="section-title">
             <HardDriveDownload size={15} /> Thư mục tải xuống của Claude
@@ -484,6 +498,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </Notice>
           </div>
         </section>
+          </>
+        )}
       </div>
     </Modal>
   );

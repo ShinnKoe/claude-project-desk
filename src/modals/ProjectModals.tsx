@@ -42,7 +42,7 @@ export function NewProjectModal({ onClose }: { onClose: () => void }) {
   const toast = useDesk((s) => s.toast);
   const log = useDesk((s) => s.log);
   const [name, setName] = useState('');
-  const [parentDir, setParentDir] = useState('');
+  const [parentDir, setParentDir] = useState(() => useDesk.getState().settings.projects_folder ?? '');
   const [profileId, setProfileId] = useState(profiles[0]?.id ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

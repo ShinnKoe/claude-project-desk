@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, FolderPlus, Pin, Plus, Settings, Trash2, UserRound, History } from 'lucide-react';
 import { apiSetProjectPinned } from '../api';
 import { useDesk } from '../store';
-import { cx, errorMessage, hueFromString, initials } from '../utils';
+import { cx, errorMessage } from '../utils';
 import logo from '../assets/logo-64.png';
+import { ProjectIcon } from './ProjectIcon';
 
 export function ProjectRail() {
   const projects = useDesk((s) => s.projects);
@@ -40,13 +41,17 @@ export function ProjectRail() {
 
   return (
     <aside className="rail" aria-label="Danh sách dự án">
-      <div className="rail-logo" title="Claude Project Desk">
+      <button
+        type="button"
+        className="rail-logo"
+        title="Trang chủ: danh sách dự án"
+        onClick={() => useDesk.setState({ activeProjectId: null })}
+      >
         <img src={logo} alt="Claude Project Desk" />
-      </div>
+      </button>
       <div className="rail-divider" />
       <div className="rail-projects">
         {projects.map((project) => {
-          const hue = hueFromString(project.id + project.name);
           const active = project.id === activeId;
           return (
             <button
@@ -60,13 +65,8 @@ export function ProjectRail() {
               }}
               title={`${project.name}\n${project.source_path}\nChuột phải để xem thêm`}
             >
-              <span
-                className="rail-avatar"
-                style={{
-                  background: `linear-gradient(140deg, hsl(${hue} 55% 42%), hsl(${(hue + 48) % 360} 60% 28%))`,
-                }}
-              >
-                {initials(project.name)}
+              <span className="rail-avatar" style={{ background: 'none' }}>
+                <ProjectIcon id={project.id} name={project.name} size={42} />
               </span>
               {project.pinned && (
                 <span className="rail-pin" title="Đã ghim">

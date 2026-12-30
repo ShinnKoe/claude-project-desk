@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { Copy, FileText, FolderOpen, ScrollText, SquareTerminal, Trash2, X, Hammer, Square } from 'lucide-react';
-import { runBuild, stopBuild } from '../build';
+import { lastBuildFile, runBuild, stopBuild } from '../build';
 import { apiTerminalClose, apiTerminalResize, apiTerminalStart, apiTerminalWrite, copyToClipboard } from '../api';
 import { useDesk } from '../store';
 import { cx, errorMessage, formatTime } from '../utils';
@@ -271,10 +271,10 @@ export function BottomDock() {
             type="button"
             className="dock-action"
             onClick={() => void (building ? stopBuild(projectId) : runBuild(projectId))}
-            title={building ? 'Dừng build đang chạy' : 'Chạy lệnh build mặc định'}
+            title={building ? 'Dừng build đang chạy' : `Chạy lại: ${lastBuildFile(projectId) ?? 'chưa chọn file'}`}
           >
             {building ? <Square size={13} color="var(--red)" /> : <Hammer size={13} color="var(--accent)" />}
-            {building ? 'Dừng' : 'Build'}
+            {building ? 'Dừng' : lastBuildFile(projectId) ? `Build: ${lastBuildFile(projectId)!.split('/').pop()}` : 'Build'}
           </button>
         )}
         {bottomTab === 'log' && logs.some((e) => e.kind === 'error') && (

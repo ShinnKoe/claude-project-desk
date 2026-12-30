@@ -48,12 +48,14 @@ void listen<{ projectId: string; code: number }>('build://done', (event) => {
   errors = [];
 });
 
-/** Không truyền file = chạy lệnh mặc định. Lần chạy đầu tiên được nhớ làm mặc định. */
+export const lastBuildFile = (projectId: string) => localStorage.getItem(key(projectId));
+
+/** Không truyền file = chạy lại file đã Run build gần nhất. */
 export async function runBuild(projectId: string, file?: string) {
   const desk = useDesk.getState();
   const command = file ?? localStorage.getItem(key(projectId));
   if (!command) {
-    desk.toast('info', 'Chuột phải vào file build rồi chọn “Run build”. Lần đầu sẽ được nhớ cho nút Build.');
+    desk.toast('info', 'Chuột phải vào file build rồi chọn “Run build”. Nút Build sẽ chạy lại file gần nhất.');
     return;
   }
   if ((desk.tabsByProject[projectId] ?? []).some((t) => t.content !== t.savedContent)) {
@@ -69,7 +71,7 @@ export async function runBuild(projectId: string, file?: string) {
   }));
   try {
     await invoke('build_start', { projectId, file: command });
-    if (!localStorage.getItem(key(projectId))) localStorage.setItem(key(projectId), command);
+    localStorage.setItem(key(projectId), command); // nút Build luôn chạy lại file vừa chạy
   } catch (error) {
     useDesk.setState((s) => ({ buildRunning: s.buildRunning.filter((id) => id !== projectId) }));
     desk.log('error', errorMessage(error));

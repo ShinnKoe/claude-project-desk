@@ -90,7 +90,7 @@ Claude Project Desk ghép một studio lập trình gọn nhẹ (cây file, nhi�
 Dự án cũ được app đề nghị chuyển sang cấu trúc này (có xác nhận). Bản app cũ không mở được dự án đã chuyển.
 
 ### Build và Release
-- Chuột phải vào `.bat`, `.cmd`, `.ps1`, `.py`, `.sh` hoặc `package.json` → **Run build** hoặc **Build sạch**. Lệnh chạy đầu tiên được nhớ cho nút **Build**.
+- Chuột phải vào `.bat`, `.cmd`, `.ps1`, `.py`, `.sh` hoặc `package.json` → **Run build** hoặc **Build sạch**. Nút **Build** chạy lại file bạn Run build gần nhất.
 - Dự án Electron: app chạy thêm script đóng gói (`dist`, `make`, `package`…) nếu có.
 - Tab **Nhật ký build** hiện 100 dòng cuối; **Copy log** chép file log đầy đủ. **Copy lỗi** chép mọi lỗi báo đỏ.
 - Tab **Release**: cây theo từng lần build; mở, mở vị trí, xóa từng file hoặc cả thư mục.
@@ -120,9 +120,9 @@ Dự án cũ được app đề nghị chuyển sang cấu trúc này (có xác 
 
 ### Từ bản phát hành
 
-1. Chạy `release/Claude-Project-Desk-0.2.2-setup.exe`.
+1. Chạy `release/Claude-Project-Desk-0.2.3-setup.exe`.
 2. Bộ cài cài cho từng người dùng (`currentUser`, không cần quyền admin), tạo lối tắt Start Menu và đăng ký ứng dụng trong Windows (Add/Remove Programs).
-3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.2.2-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
+3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.2.3-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
 
 Bản cài NSIS dùng ngôn ngữ trình cài đặt tiếng Anh; giao diện ứng dụng là tiếng Việt.
 
@@ -164,13 +164,13 @@ build-setup.bat
 
 Script kiểm tra Node/Rust, cài dependencies nếu cần, chạy test frontend + Rust, gọi `npm run tauri build`, rồi sao chép kết quả vào:
 
-- `release\Claude-Project-Desk-0.2.2-setup.exe`
-- `release\Claude-Project-Desk-0.2.2-portable.exe`
+- `release\Claude-Project-Desk-0.2.3-setup.exe`
+- `release\Claude-Project-Desk-0.2.3-portable.exe`
 
 Sản phẩm gốc sau khi build nằm ở:
 
 - `src-tauri\target\release\claude-project-desk.exe`
-- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.2.2_x64-setup.exe`
+- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.2.3_x64-setup.exe`
 
 ### CI (GitHub Actions)
 

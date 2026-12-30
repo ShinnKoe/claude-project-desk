@@ -166,6 +166,7 @@ interface DeskState {
   bottomHeight: number;
   bottomTab: 'terminal' | 'log' | 'build';
   buildLogs: string[];
+  iconTick: number;
   buildInfo: Record<string, { start: number; end?: number; ok?: boolean }>;
   sidePanel: 'files' | 'search' | 'git';
   dropActive: boolean;
@@ -285,6 +286,7 @@ export const useDesk = create<DeskState>((set, get) => ({
   bottomHeight: 144,
   bottomTab: 'terminal',
   buildLogs: [],
+  iconTick: 0,
   buildInfo: {},
   sidePanel: 'files',
   dropActive: false,
@@ -323,10 +325,11 @@ export const useDesk = create<DeskState>((set, get) => ({
         downloadsRootEffective: b.downloads_root_effective,
         github: b.github,
         downloads: b.downloads,
-        activeProjectId: active,
+        activeProjectId: b.settings.open_last_project ? active : null,
+        showClaude: b.settings.auto_open_claude !== false,
       });
       get().log('ok', `Claude Project Desk v${b.version} đã sẵn sàng.`);
-      if (active) {
+      if (active && b.settings.open_last_project) {
         void get().refreshTree(active);
         void get().refreshGit(active);
       }
@@ -340,7 +343,10 @@ export const useDesk = create<DeskState>((set, get) => ({
       const b = await api.apiBootstrap();
       const state = get();
       let active = state.activeProjectId;
-      if (!active || !b.projects.some((p) => p.id === active)) {
+      // Đang ở trang chủ và không có dự án mới thì ở lại trang chủ.
+      const stayHome =
+        !active && !b.settings.open_last_project && b.projects.every((p) => state.projects.some((o) => o.id === p.id));
+      if (!stayHome && (!active || !b.projects.some((p) => p.id === active))) {
         active =
           b.active_project_id && b.projects.some((p) => p.id === b.active_project_id)
             ? b.active_project_id

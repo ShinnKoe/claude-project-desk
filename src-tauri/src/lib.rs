@@ -5,6 +5,7 @@ mod git;
 mod buildrun;
 mod layout;
 mod release;
+mod system;
 mod tools;
 mod github;
 mod paths;
@@ -487,6 +488,41 @@ fn fs_copy(state: State<'_, AppState>, project_id: String, path: String, folder:
 }
 
 #[tauri::command(async)]
+fn set_system_settings(
+    state: State<'_, AppState>,
+    open_last_project: bool,
+    auto_open_claude: bool,
+    projects_folder: Option<String>,
+) -> Result<state::Settings, String> {
+    state.set_system_settings(open_last_project, auto_open_claude, projects_folder)
+}
+
+#[tauri::command(async)]
+fn set_project_icon(state: State<'_, AppState>, project_id: String, image: String) -> Result<(), String> {
+    state.set_project_icon(&project_id, &image)
+}
+
+#[tauri::command(async)]
+fn get_project_icon(state: State<'_, AppState>, project_id: String) -> Result<Option<String>, String> {
+    state.get_project_icon(&project_id)
+}
+
+#[tauri::command(async)]
+fn list_icon_history(state: State<'_, AppState>, project_id: String) -> Result<Vec<(String, String)>, String> {
+    state.list_icon_history(&project_id)
+}
+
+#[tauri::command(async)]
+fn use_old_icon(state: State<'_, AppState>, project_id: String, name: String) -> Result<(), String> {
+    state.use_old_icon(&project_id, &name)
+}
+
+#[tauri::command(async)]
+fn delete_old_icon(state: State<'_, AppState>, project_id: String, name: String) -> Result<(), String> {
+    state.delete_old_icon(&project_id, &name)
+}
+
+#[tauri::command(async)]
 fn release_list(state: State<'_, AppState>, project_id: String) -> Result<Vec<release::ReleaseFile>, String> {
     state.release_list(&project_id)
 }
@@ -675,6 +711,12 @@ pub fn run() {
             copy_build_log,
             open_build_logs,
             fs_copy,
+            set_system_settings,
+            set_project_icon,
+            get_project_icon,
+            list_icon_history,
+            use_old_icon,
+            delete_old_icon,
             release_list,
             release_action,
             layout_pending,

@@ -22,6 +22,7 @@ import {
   RenameProjectModal,
 } from './modals/ProjectModals';
 import { LayoutMigration } from './components/LayoutMigration';
+import { HomeScreen } from './components/HomeScreen';
 import { ReviewModal } from './modals/ReviewModal';
 import { SettingsModal } from './modals/SettingsModal';
 import { selectActiveProject, useDesk } from './store';
@@ -86,6 +87,7 @@ function usePresence(show: boolean) {
 export default function App() {
   const ready = useDesk((s) => s.ready);
   const layoutOpen = useDesk((s) => s.layoutPending.length > 0);
+  const hasProjects = useDesk((s) => s.projects.length > 0);
   /** Bố cục đi sau lựa chọn của người dùng: trang Claude mờ hẳn rồi khung Studio mới giãn ra. */
   const [claudeShown, setClaudeShown] = useState(() => useDesk.getState().showClaude);
   const [claudeFaded, setClaudeFaded] = useState(false);
@@ -442,7 +444,7 @@ export default function App() {
     const observer = new ResizeObserver(() => scheduleClaudeSync());
     observer.observe(el);
     return () => observer.disconnect();
-  }, [claudeShown, ready, loadError, scheduleClaudeSync]);
+  }, [claudeShown, activeProjectId, ready, loadError, scheduleClaudeSync]);
 
   useEffect(() => {
     window.addEventListener('resize', scheduleClaudeSync);
@@ -538,7 +540,12 @@ export default function App() {
       <ProjectRail />
       <div className="app-main">
         <TopBar />
-        <div className="workspace" ref={workspaceRef}>
+        {!activeProjectId && hasProjects && <HomeScreen />}
+        <div
+          className="workspace"
+          ref={workspaceRef}
+          style={!activeProjectId && hasProjects ? { display: 'none' } : undefined}
+        >
           {showStudio && (
             <div
               className="studio-wrap"
