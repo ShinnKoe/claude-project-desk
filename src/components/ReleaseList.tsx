@@ -44,6 +44,7 @@ export function ReleaseList({ projectId }: { projectId: string }) {
         const open_ = toggled[folder] ?? index === 0;
         return (
           <div key={folder}>
+            <div className="release-head">
             <button
               type="button"
               className="release-folder"
@@ -53,6 +54,23 @@ export function ReleaseList({ projectId }: { projectId: string }) {
               {open_ ? <FolderOpen size={14} color="var(--amber)" /> : <Folder size={14} color="var(--amber)" />}
               <span>{folder}</span>
             </button>
+            <button
+              type="button"
+              className="icon-btn tiny"
+              title="Xóa cả thư mục vào Thùng rác"
+              onClick={() =>
+                askConfirm({
+                  title: 'Xóa cả bản release?',
+                  message: `${folder} và mọi sản phẩm bên trong sẽ vào Thùng rác.`,
+                  confirmLabel: 'Xóa',
+                  danger: true,
+                  onConfirm: () => act(folder, 'delete'),
+                })
+              }
+            >
+              <Trash2 size={13} color="var(--red)" />
+            </button>
+            </div>
             {open_ &&
               files
                 .filter((f) => f.path.startsWith(`${folder}/`))

@@ -280,9 +280,9 @@ export const useDesk = create<DeskState>((set, get) => ({
 
   showStudio: true,
   showClaude: true,
-  studioRatio: 0.5,
+  studioRatio: 0.655,
   bottomOpen: true,
-  bottomHeight: 240,
+  bottomHeight: 144,
   bottomTab: 'terminal',
   buildLogs: [],
   buildInfo: {},

@@ -305,7 +305,7 @@ export function BottomDock() {
         )}
         {bottomTab === 'terminal' && (
           <span className="dock-hint">
-            PowerShell thật (ConPTY) tại thư mục gốc dự án
+            PowerShell
           </span>
         )}
         <button

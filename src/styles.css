@@ -4967,15 +4967,22 @@ kbd {
 
 .toasts {
   position: fixed;
-  right: 16px;
-  bottom: 40px;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 120;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
+  justify-content: center;
   pointer-events: none;
-  max-width: min(440px, calc(100vw - 32px));
+  width: max-content;
+  max-width: 280px;
+}
+/* Cửa sổ hẹp: thanh tiêu đề hết chỗ, đặt ngay bên dưới, phía Studio. */
+@media (max-width: 1150px) {
+  .toasts {
+    top: 50px;
+    left: 30%;
+  }
 }
 
 .toast {
@@ -4999,11 +5006,11 @@ kbd {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(14px) scale(0.97);
+    transform: translateY(-12px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -5039,6 +5046,10 @@ kbd {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .toast-close {
@@ -5246,3 +5257,41 @@ kbd {
 .release-row { padding-left: 18px; }
 .release-name > svg { flex: none; }
 .log-row.error .log-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; max-height: 260px; overflow: auto; user-select: text; }
+.drag-ghost { position: fixed; z-index: 100; pointer-events: none; padding: 4px 10px; font-size: 12px; white-space: nowrap; color: var(--text); background: var(--bg-4); border: 1px solid var(--accent); border-radius: 6px; opacity: 0.92; }
+.drop-target { outline: 1px dashed var(--accent); outline-offset: -2px; background: var(--bg-4); }
+.release-head { display: flex; align-items: center; gap: 4px; }
+.release-head .release-folder { flex: 1; min-width: 0; }
+.profile-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.profile-toolbar .section-title { margin: 0; }
+.profile-toolbar select { padding: 4px 8px; background: var(--bg-3); color: var(--text); border: 1px solid var(--bg-4); border-radius: 6px; }
+.profile-list { display: flex; flex-direction: column; gap: 6px; }
+.profile-item { flex: none; border: 1px solid var(--bg-4); border-radius: 8px; }
+.profile-item.active { border-color: var(--accent); }
+.profile-head { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.profile-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 9px 10px; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.profile-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-toggle small { margin-left: auto; color: var(--text-3); white-space: nowrap; }
+.profile-chevron { flex: none; transition: transform 0.2s; }
+.profile-chevron.open { transform: rotate(90deg); }
+.profile-detail { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.2s, visibility 0.2s; }
+.profile-detail.open { grid-template-rows: 1fr; visibility: visible; }
+.profile-detail > div { overflow: hidden; min-height: 0; }
+.profile-detail > div > * { display: block; margin: 0 12px 6px 34px; color: var(--text-3); overflow-wrap: anywhere; user-select: text; }
+.profile-detail > div > button { display: inline-flex; margin-bottom: 10px; }
+.profile-edit { flex: 1; padding: 6px 8px; }
+.profile-head .profile-actions { display: flex; flex-direction: row; gap: 4px; }
+
+/* Chuyển động: hai khung Studio / Claude */
+.studio-wrap { overflow: hidden; transition: width 0.24s ease, flex-basis 0.24s ease; }
+.claude-wrap { overflow: hidden; transition: opacity 0.18s ease; }
+.claude-wrap.faded { opacity: 0; }
+.claude-wrap.closing { pointer-events: none; }
+body.resizing-h .studio-wrap, body.resizing-v .studio-wrap { transition: none; }
+
+/* Chuyển động nhỏ: thanh dưới, menu, cây file */
+.ctx-menu { animation: rise-in 0.12s ease; }
+.dock-tab, .icon-btn, .dock-action, .tree-row { transition: background-color 0.15s ease, color 0.15s ease; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .studio-wrap, .claude-wrap, .bottom-wrap, .ctx-menu, .log-view, .release-list, .tree-scroll { animation: none; transition: none; }
+}

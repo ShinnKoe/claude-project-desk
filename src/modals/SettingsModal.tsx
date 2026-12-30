@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronRight,
   Copy,
   FolderOpen,
   HardDriveDownload,
@@ -25,6 +26,26 @@ import {
 import { useDesk } from '../store';
 import { cx, errorMessage, formatDateTime } from '../utils';
 import { Modal, Notice, Spinner } from '../components/Modal';
+import { lastUsed } from '../profileUsage';
+import { selectActiveProject } from '../store';
+
+type SortKey = 'recent' | 'name' | 'most' | 'least';
+const SORTS: [SortKey, string][] = [
+  ['recent', 'Dùng gần đây'],
+  ['name', 'Tên A → Z'],
+  ['most', 'Nhiều dự án'],
+  ['least', 'Ít dự án'],
+];
+const SORT_KEY = 'cpd-profile-sort';
+
+function ago(time?: number) {
+  if (!time) return 'chưa ghi nhận';
+  const minutes = Math.floor((Date.now() - time) / 60000);
+  if (minutes < 1) return 'vừa xong';
+  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} giờ trước`;
+  return `${Math.floor(minutes / 1440)} ngày trước`;
+}
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const settings = useDesk((s) => s.settings);
@@ -47,6 +68,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem(SORT_KEY) as SortKey) || 'recent');
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const inUseId = useDesk((s) => (s.showClaude ? selectActiveProject(s)?.active_profile_id ?? null : null));
 
   useEffect(() => {
     setRootInput(settings.downloads_root ?? '');
@@ -166,6 +190,19 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     });
   };
 
+  const used = lastUsed();
+  const countOf = (id: string) => projects.filter((p) => p.profiles.some((r) => r.id === id)).length;
+  const sorted = [...profiles].sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, 'vi');
+    if (sort === 'most') return countOf(b.id) - countOf(a.id) || byName;
+    if (sort === 'least') return countOf(a.id) - countOf(b.id) || byName;
+    if (sort === 'recent') {
+      const time = (id: string) => (id === inUseId ? Date.now() : used[id] ?? 0);
+      return time(b.id) - time(a.id) || byName;
+    }
+    return byName;
+  });
+
   return (
     <Modal
       title="Cài đặt"
@@ -249,86 +286,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             nhiều tài khoản Claude. Nhiều dự án có thể dùng chung một hồ sơ; một dự án có thể gắn nhiều hồ sơ và chuyển
             qua lại. Đổi tên hồ sơ chỉ đổi nhãn, không đổi dữ liệu đăng nhập.
           </p>
-          {profileError && <Notice kind="error">{profileError}</Notice>}
-          <div className="profile-cards">
-            {profiles.map((profile) => {
-              const editing = editingId === profile.id;
-              const busy = profileBusy === `rename-${profile.id}` || profileBusy === `delete-${profile.id}`;
-              const usedBy = projects.filter((p) => p.profiles.some((r) => r.id === profile.id)).length;
-              return (
-                <div key={profile.id} className="profile-card">
-                  <div className="profile-avatar">
-                    <UserRound size={16} />
-                  </div>
-                  <div className="profile-info">
-                    {editing ? (
-                      <div className="field-row">
-                        <input
-                          autoFocus
-                          value={editingName}
-                          onChange={(e) => setEditingName(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') void saveRename(profile.id);
-                            if (e.key === 'Escape') setEditingId(null);
-                          }}
-                          maxLength={60}
-                          disabled={busy}
-                        />
-                        <button
-                          type="button"
-                          className="btn small primary"
-                          disabled={busy}
-                          onClick={() => void saveRename(profile.id)}
-                        >
-                          {profileBusy === `rename-${profile.id}` ? <Spinner size={12} /> : <Check size={13} />} Lưu
-                        </button>
-                        <button type="button" className="icon-btn" onClick={() => setEditingId(null)} title="Hủy">
-                          <X size={14} />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="profile-name-line">
-                        <strong>{profile.name}</strong>
-                        <span className="badge">{usedBy} dự án</span>
-                      </div>
-                    )}
-                    <small className="profile-dir" title={profile.data_dir}>
-                      Dữ liệu: <code>{profile.data_dir}</code>
-                    </small>
-                    <small>
-                      Mã: <code>{profile.id}</code> · tạo lúc {formatDateTime(profile.created_at)}
-                    </small>
-                  </div>
-                  {!editing && (
-                    <div className="profile-actions">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        disabled={!!profileBusy}
-                        onClick={() => {
-                          setEditingId(profile.id);
-                          setEditingName(profile.name);
-                        }}
-                        title="Đổi tên hồ sơ"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn danger"
-                        disabled={!!profileBusy}
-                        onClick={() => confirmDelete(profile.id, profile.name)}
-                        title="Xóa hồ sơ và dữ liệu WebView2 cục bộ"
-                      >
-                        {profileBusy === `delete-${profile.id}` ? <Spinner size={13} /> : <Trash2 size={14} />}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {profiles.length === 0 && <Notice kind="warn">Chưa có hồ sơ nào. Hãy tạo ít nhất một hồ sơ.</Notice>}
-          </div>
           <div className="field-row create-profile-row">
             <input
               value={newProfileName}
@@ -356,6 +313,117 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             Sau khi tạo, gắn hồ sơ vào dự án qua nút “Hồ sơ” trên thanh trên cùng. Ứng dụng không mở cửa sổ trình duyệt
             ngoài; Claude luôn chạy trong WebView2 của ứng dụng.
           </span>
+          {profileError && <Notice kind="error">{profileError}</Notice>}
+          <div className="profile-toolbar">
+            <strong>Hồ sơ ({profiles.length})</strong>
+            <select
+              value={sort}
+              aria-label="Sắp xếp hồ sơ"
+              onChange={(e) => {
+                setSort(e.target.value as SortKey);
+                localStorage.setItem(SORT_KEY, e.target.value);
+              }}
+            >
+              {SORTS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="profile-list">
+            {sorted.map((profile) => {
+              const editing = editingId === profile.id;
+              const busy = profileBusy === `rename-${profile.id}` || profileBusy === `delete-${profile.id}`;
+              const usedBy = countOf(profile.id);
+              const open = expanded.includes(profile.id);
+              return (
+                <div key={profile.id} className="profile-item">
+                  <div className="profile-head">
+                    {editing ? (
+                      <div className="profile-edit">
+                      <div className="field-row">
+                        <input
+                          autoFocus
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void saveRename(profile.id);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          maxLength={60}
+                          disabled={busy}
+                        />
+                        <button
+                          type="button"
+                          className="btn small primary"
+                          disabled={busy}
+                          onClick={() => void saveRename(profile.id)}
+                        >
+                          {profileBusy === `rename-${profile.id}` ? <Spinner size={12} /> : <Check size={13} />} Lưu
+                        </button>
+                        <button type="button" className="icon-btn" onClick={() => setEditingId(null)} title="Hủy">
+                          <X size={14} />
+                        </button>
+                      </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="profile-toggle"
+                        aria-expanded={open}
+                        onClick={() =>
+                          setExpanded((list) => (open ? list.filter((x) => x !== profile.id) : [...list, profile.id]))
+                        }
+                      >
+                        <ChevronRight size={14} className={cx('profile-chevron', open && 'open')} />
+                        <UserRound size={15} />
+                        <strong>{profile.name}</strong>
+                        <small>{usedBy} dự án</small>
+                      </button>
+                    )}
+                  {!editing && (
+                    <div className="profile-actions">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        disabled={!!profileBusy}
+                        onClick={() => {
+                          setEditingId(profile.id);
+                          setEditingName(profile.name);
+                        }}
+                        title="Đổi tên hồ sơ"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        disabled={!!profileBusy}
+                        onClick={() => confirmDelete(profile.id, profile.name)}
+                        title="Xóa hồ sơ và dữ liệu WebView2 cục bộ"
+                      >
+                        {profileBusy === `delete-${profile.id}` ? <Spinner size={13} /> : <Trash2 size={14} />}
+                      </button>
+                    </div>
+                  )}
+                  </div>
+                  <div className={cx('profile-detail', open && 'open')}>
+                    <div>
+                      <small>Dùng lần cuối: {profile.id === inUseId ? 'đang dùng' : ago(used[profile.id])}</small>
+                      <small>
+                        Dữ liệu: <code>{profile.data_dir}</code>
+                      </small>
+                      <small>
+                        Mã: <code>{profile.id}</code> · tạo lúc {formatDateTime(profile.created_at)}
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {profiles.length === 0 && <Notice kind="warn">Chưa có hồ sơ nào. Hãy tạo ít nhất một hồ sơ.</Notice>}
+          </div>
         </section>
 
         <section>

@@ -21,24 +21,152 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Ưu tiên release/, rồi dist/, rồi bộ cài của Tauri. Các thư mục này được xóa trước mỗi build.
-pub fn collect(build: &Path, container: &Path) -> AppResult<usize> {
-    for candidate in ["release", "dist", "src-tauri/target/release/bundle", "target/release/bundle"] {
-        let from = build.join(candidate);
-        let mut files = Vec::new();
-        files_under(&from, &mut files);
-        if files.is_empty() {
-            continue;
+fn is_product(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    [
+        ".exe", ".msi", ".msix", ".appx", ".nupkg", ".zip", ".7z", ".appimage", ".deb", ".rpm", ".snap", ".flatpak",
+        ".tar.gz", ".dmg", ".pkg", ".apk", ".aab", ".ipa", ".jar", ".war", ".whl", ".vsix", ".crx", ".xpi",
+    ]
+    .iter()
+    .any(|ext| name.ends_with(ext))
+}
+
+/// Thư mục trung gian, không chứa sản phẩm cuối.
+fn is_junk(name: &str) -> bool {
+    name.ends_with("-unpacked")
+        || name.ends_with(".app")
+        || matches!(name, "node_modules" | "deps" | "incremental" | "obj" | ".fingerprint" | "CMakeFiles" | "intermediates" | ".git")
+}
+
+fn products_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(t) if t.is_dir() && !is_junk(&entry.file_name().to_string_lossy()) => products_under(&path, out),
+            Ok(t) if t.is_file() && is_product(&path) => out.push(path),
+            _ => {}
         }
-        let to = container.join("release").join(now_compact());
-        for file in &files {
-            let target = to.join(file.strip_prefix(&from).map_err(|e| e.to_string())?);
-            std::fs::create_dir_all(target.parent().ok_or("Đường dẫn lỗi.")?).map_err(|e| e.to_string())?;
-            std::fs::copy(file, &target).map_err(|e| format!("Không chép được sản phẩm: {}", e))?;
-        }
-        return Ok(files.len());
     }
-    Ok(0)
+}
+
+fn top_files(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && is_product(p))
+        .collect()
+}
+
+/// Thư mục xuất riêng khai báo cho electron-builder trong package.json.
+fn electron_output(build: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(build.join("package.json")).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let dir = json.pointer("/build/directories/output")?.as_str()?.to_string();
+    Path::new(&dir).components().all(|c| matches!(c, Component::Normal(_))).then_some(dir)
+}
+
+/// Bản đóng gói dạng thư mục (electron-packager, electron-builder --dir, Flutter).
+fn unpacked(build: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for base in ["", "out", "dist", "release", "dist_electron", "build/windows/x64/runner", "build/windows/runner"] {
+        for entry in std::fs::read_dir(build.join(base)).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let packed = name.ends_with("-unpacked")
+                || name.contains("-win32-")
+                || name.contains("-linux-")
+                || (base.ends_with("runner") && name == "release");
+            if packed && entry.path().is_dir() {
+                files_under(&entry.path(), &mut found);
+            }
+        }
+    }
+    found
+}
+
+/// Tìm sản phẩm theo từng nhóm, nhóm đầu tiên có file thì dùng. Trả về (thư mục gốc, file).
+fn find_products(build: &Path, source: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let custom = electron_output(build);
+    let mut dirs = vec!["release", "dist", "dist_electron", "out", "publish", "build", "app/build/outputs", "bin"];
+    if let Some(dir) = custom.as_deref().filter(|d| !dirs.contains(d)) {
+        dirs.push(dir);
+    }
+    let collect_in = |dirs: &[&str]| -> Vec<(PathBuf, PathBuf)> {
+        let mut all = Vec::new();
+        for dir in dirs {
+            let root = build.join(dir);
+            let mut files = Vec::new();
+            products_under(&root, &mut files);
+            all.extend(files.into_iter().map(|f| (root.clone(), f)));
+        }
+        all
+    };
+    let mut found = collect_in(&dirs);
+    if found.is_empty() {
+        found = collect_in(&["src-tauri/target/release/bundle", "target/release/bundle"]);
+    }
+    if found.is_empty() {
+        // Rust, Java (maven).
+        for dir in ["target/release", "src-tauri/target/release", "target"] {
+            let root = build.join(dir);
+            found.extend(top_files(&root).into_iter().map(|f| (root.clone(), f)));
+        }
+    }
+    if found.is_empty() {
+        // Go, PyInstaller --distpath .: file mới ở gốc, không có sẵn trong source.
+        found = top_files(build)
+            .into_iter()
+            .filter(|f| f.file_name().is_some_and(|n| !source.join(n).exists()))
+            .map(|f| (build.to_path_buf(), f))
+            .collect();
+    }
+    if found.is_empty() {
+        found = unpacked(build).into_iter().map(|f| (build.to_path_buf(), f)).collect();
+    }
+    if found.is_empty() {
+        // Web: toàn bộ dist/.
+        let root = build.join("dist");
+        let mut files = Vec::new();
+        files_under(&root, &mut files);
+        found = files.into_iter().map(|f| (root.clone(), f)).collect();
+    }
+    found
+}
+
+pub fn collect(build: &Path, container: &Path) -> AppResult<usize> {
+    let found = find_products(build, &container.join("source"));
+    if found.is_empty() {
+        return Ok(0);
+    }
+    let to = container.join("release").join(now_compact());
+    for (root, file) in &found {
+        let mut target = to.join(file.strip_prefix(root).map_err(|e| e.to_string())?);
+        if target.exists() {
+            // Trùng tên giữa hai thư mục xuất: giữ nguyên đường dẫn đầy đủ.
+            target = to.join(file.strip_prefix(build).map_err(|e| e.to_string())?);
+        }
+        std::fs::create_dir_all(target.parent().ok_or("Đường dẫn lỗi.")?).map_err(|e| e.to_string())?;
+        std::fs::copy(file, &target).map_err(|e| format!("Không chép được sản phẩm: {}", e))?;
+    }
+    Ok(found.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_electron_forge_installer_and_skips_unpacked() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = dir.path().join("build");
+        for file in ["out/make/squirrel/App Setup.exe", "dist/win-unpacked/App.exe", "dist/index.html"] {
+            let path = build.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        }
+        assert_eq!(collect(&build, dir.path()).unwrap(), 1);
+    }
 }
 
 impl AppState {

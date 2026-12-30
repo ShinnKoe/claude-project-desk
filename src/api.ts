@@ -181,6 +181,7 @@ export const apiLayoutPending = () =>
   invoke<{ id: string; name: string; path: string; ambiguous: boolean }[]>('layout_pending');
 export const apiLayoutMigrate = (projectId: string, moveFiles: boolean) =>
   invoke<void>('layout_migrate', { projectId, moveFiles });
+export const apiClaudeSetOpacity = (alpha: number) => invoke<void>('claude_set_opacity', { alpha });
 export const apiClaudePinChat = () => invoke<string>('claude_pin_chat');
 export const apiClaudeReload = () => invoke<void>('claude_reload');
 

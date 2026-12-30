@@ -65,3 +65,31 @@ export async function redoFs(projectId: string) {
   const step = s.redo[s.redo.length - 1];
   if (step && (await apply(projectId, step))) s.undo.push(s.redo.pop()!);
 }
+
+let clip: { projectId: string; path: string; cut: boolean } | null = null;
+
+export function copyOrCut(projectId: string, path: string, cut: boolean) {
+  clip = { projectId, path, cut };
+  useDesk.getState().toast('info', `${cut ? 'Đã cắt' : 'Đã copy'} ${path}. Ctrl+V để dán.`);
+}
+
+export async function pasteInto(projectId: string, folder: string) {
+  if (!clip || clip.projectId !== projectId) return;
+  if (clip.cut) {
+    movePath(projectId, clip.path, folder);
+    clip = null;
+    return;
+  }
+  try {
+    const made = await invoke<string>('fs_copy', { projectId, path: clip.path, folder });
+    const s = stack(projectId);
+    // Hoàn tác bản sao = chuyển nó vào .cpd-trash.
+    s.undo.push({ from: `.cpd-trash/${Date.now()}/${made}`, to: `source/${made}` });
+    s.redo = [];
+    await useDesk.getState().refreshTree(projectId);
+    await useDesk.getState().refreshGit(projectId);
+    useDesk.getState().toast('success', `Đã dán ${made}. Ctrl+Z để hoàn tác.`);
+  } catch (error) {
+    useDesk.getState().toast('error', errorMessage(error));
+  }
+}

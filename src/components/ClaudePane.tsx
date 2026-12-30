@@ -1,18 +1,15 @@
 import { useState, type RefObject } from 'react';
 import {
   AlertTriangle,
-  CheckCheck,
-  Copy,
   EyeOff,
   Loader2,
   Pin,
   RefreshCw,
   ShieldCheck,
   SquarePen,
-  UserRound,
   UsersRound,
 } from 'lucide-react';
-import { apiClaudeOpenUrl, apiClaudePinChat, apiClaudeReload, apiMarkSent } from '../api';
+import { apiClaudeOpenUrl, apiClaudePinChat, apiClaudeReload } from '../api';
 import { selectActiveProfile, selectActiveProject, useDesk } from '../store';
 import { cx, errorMessage } from '../utils';
 import claudeIcon from '../assets/icons/claude.png';
@@ -34,14 +31,10 @@ export function ClaudePane({ bodyRef, suspended }: ClaudePaneProps) {
   const toast = useDesk((s) => s.toast);
   const [opening, setOpening] = useState(false);
   const [reloading, setReloading] = useState(false);
-  const [marking, setMarking] = useState(false);
 
   const profileId = project?.active_profile_id ?? null;
   const linkedRef = project?.profiles.find((p) => p.id === profileId) ?? null;
   const profileMissing = !!profileId && !profile;
-  const savedChat = linkedRef?.chat_url ?? null;
-  const currentId = claude.url?.match(/\/chat\/([0-9a-f-]{36})/i)?.[1] ?? null;
-  const onRootChat = !!currentId && !!savedChat && savedChat.endsWith(currentId);
 
   const handlePinChat = async () => {
     if (!project || !profileId) return;
@@ -88,31 +81,6 @@ export function ClaudePane({ bodyRef, suspended }: ClaudePaneProps) {
       toast('error', errorMessage(error));
     } finally {
       setReloading(false);
-    }
-  };
-
-  const handleCopyChat = async () => {
-    if (!savedChat) return;
-    try {
-      const { copyToClipboard } = await import('../api');
-      await copyToClipboard(savedChat);
-      toast('success', 'Đã sao chép link chat.');
-    } catch (error) {
-      toast('error', errorMessage(error));
-    }
-  };
-
-  const handleMarkAll = async () => {
-    if (!project || marking) return;
-    setMarking(true);
-    try {
-      await apiMarkSent(project.id, null);
-      log('ok', 'Đã đánh dấu toàn bộ file hiện tại là bản vừa gửi/sao chép sang Claude.');
-      toast('success', 'Đã lưu mốc “đã gửi Claude” cho toàn bộ dự án.');
-    } catch (error) {
-      toast('error', errorMessage(error));
-    } finally {
-      setMarking(false);
     }
   };
 
@@ -206,48 +174,17 @@ export function ClaudePane({ bodyRef, suspended }: ClaudePaneProps) {
           <img src={claudeIcon} alt="" className="pane-icon" />
           <div className="claude-title-text">
             <strong>Claude</strong>
-            <small>WebView2 · thao tác thủ công</small>
+            <small>WebView2</small>
           </div>
         </div>
         <div className="claude-meta">
-          {profile ? (
-            <span className="chip profile-chip" title={`Dữ liệu hồ sơ: ${profile.data_dir}`}>
-              <UserRound size={12} /> {profile.name}
-            </span>
-          ) : profileId ? (
+          {!profile && profileId ? (
             <span className="chip warn-chip" title="Hồ sơ chưa có trên máy này">
               <AlertTriangle size={12} /> Thiếu hồ sơ
             </span>
           ) : null}
-          {profile && (
-            <span
-              className={cx('chip', savedChat ? 'chat-chip' : 'chat-chip dim')}
-              title={savedChat ? `Link chat đã lưu cho dự án + hồ sơ này:\n${savedChat}` : 'Chưa có link chat nào được lưu cho dự án + hồ sơ này'}
-            >
-              {!savedChat ? 'Chưa có id chat' : onRootChat ? 'Đang ở chat gốc' : currentId ? 'Đang ở chat khác' : 'Đã có chat gốc'}
-            </span>
-          )}
-          {savedChat && (
-            <button
-              type="button"
-              className="icon-btn tiny"
-              onClick={() => void handleCopyChat()}
-              title={`Sao chép link chat đã lưu: ${savedChat}`}
-            >
-              <Copy size={12} />
-            </button>
-          )}
         </div>
         <div className="claude-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void handleMarkAll()}
-            disabled={!project || marking}
-            title="Đánh dấu toàn bộ file hiện tại là bản vừa gửi/sao chép sang Claude"
-          >
-            {marking ? <Loader2 size={14} className="spin" /> : <CheckCheck size={15} />}
-          </button>
           <button
             type="button"
             className="icon-btn"

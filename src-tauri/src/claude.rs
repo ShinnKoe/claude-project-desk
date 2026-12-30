@@ -729,6 +729,45 @@ impl AppState {
     }
 }
 
+/// Gọi thẳng user32 để chỉnh độ trong suốt cả cửa sổ WebView2 (không cần thêm thư viện).
+#[cfg(windows)]
+fn set_window_alpha(hwnd: isize, alpha: u8) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
+        fn SetLayeredWindowAttributes(hwnd: isize, key: u32, alpha: u8, flags: u32) -> i32;
+    }
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    const LWA_ALPHA: u32 = 2;
+    // SAFETY: hwnd lấy từ cửa sổ đang tồn tại của chính app.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if style & WS_EX_LAYERED == 0 {
+            if alpha == 255 {
+                return;
+            }
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+        }
+        SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+    }
+}
+
+impl AppState {
+    pub fn claude_set_opacity(&self, app: &AppHandle, alpha: u8) -> AppResult<()> {
+        let label = lock_claude(self)?.info.as_ref().map(|info| info.label.clone());
+        #[cfg(windows)]
+        if let Some(window) = label.and_then(|l| app.get_webview_window(&l)) {
+            let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+            set_window_alpha(hwnd.0 as isize, alpha);
+        }
+        #[cfg(not(windows))]
+        let _ = (app, label, alpha);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

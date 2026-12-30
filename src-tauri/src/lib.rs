@@ -482,6 +482,11 @@ fn open_build_logs(state: State<'_, AppState>, project_id: String) -> Result<(),
 }
 
 #[tauri::command(async)]
+fn fs_copy(state: State<'_, AppState>, project_id: String, path: String, folder: String) -> Result<String, String> {
+    state.fs_copy(&project_id, &path, &folder)
+}
+
+#[tauri::command(async)]
 fn release_list(state: State<'_, AppState>, project_id: String) -> Result<Vec<release::ReleaseFile>, String> {
     state.release_list(&project_id)
 }
@@ -499,6 +504,11 @@ fn layout_pending(state: State<'_, AppState>) -> Result<Vec<layout::LayoutPendin
 #[tauri::command(async)]
 fn layout_migrate(state: State<'_, AppState>, project_id: String, move_files: bool) -> Result<(), String> {
     state.layout_migrate(&project_id, move_files)
+}
+
+#[tauri::command(async)]
+fn claude_set_opacity(app: AppHandle, state: State<'_, AppState>, alpha: u8) -> Result<(), String> {
+    state.claude_set_opacity(&app, alpha)
 }
 
 #[tauri::command(async)]
@@ -656,6 +666,7 @@ pub fn run() {
             claude_sync,
             claude_open_url,
             claude_pin_chat,
+            claude_set_opacity,
             build_start,
             build_stop,
             copy_source,
@@ -663,6 +674,7 @@ pub fn run() {
             build_clean,
             copy_build_log,
             open_build_logs,
+            fs_copy,
             release_list,
             release_action,
             layout_pending,

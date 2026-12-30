@@ -203,3 +203,56 @@ impl AppState {
         Command::new("explorer").arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !from.is_dir() {
+        return std::fs::copy(from, to).map(|_| ());
+    }
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_symlink() {
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+impl AppState {
+    /// Dán bản sao vào `folder` (tương đối với source/). Trùng tên thì thêm " - Copy".
+    pub fn fs_copy(&self, project_id: &str, path: &str, folder: &str) -> AppResult<String> {
+        let safe = |p: &str| {
+            Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))
+                && !p.split('/').any(|s| s.eq_ignore_ascii_case(".git"))
+        };
+        if path.is_empty() || !safe(path) || !safe(folder) {
+            return Err("Đường dẫn không hợp lệ.".into());
+        }
+        if folder == path || folder.starts_with(&format!("{}/", path)) {
+            return Err("Không thể dán thư mục vào chính nó.".into());
+        }
+        let root = self.project_context(project_id)?.root;
+        let join = |p: &str| p.split('/').filter(|s| !s.is_empty()).fold(root.clone(), |a, s| a.join(s));
+        let (from, dir) = (join(path), join(folder));
+        if !from.exists() || !dir.is_dir() {
+            return Err("Mục nguồn hoặc thư mục đích không còn tồn tại.".into());
+        }
+        let name = from.file_name().ok_or("Tên lỗi.")?.to_string_lossy().into_owned();
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) if i > 0 && from.is_file() => name.split_at(i),
+            _ => (name.as_str(), ""),
+        };
+        let mut new_name = name.clone();
+        let mut n = 1;
+        while dir.join(&new_name).exists() {
+            new_name = if n == 1 {
+                format!("{} - Copy{}", stem, ext)
+            } else {
+                format!("{} - Copy ({}){}", stem, n, ext)
+            };
+            n += 1;
+        }
+        copy_tree(&from, &dir.join(&new_name)).map_err(|e| format!("Không dán được: {}", e))?;
+        Ok(if folder.is_empty() { new_name } else { format!("{}/{}", folder, new_name) })
+    }
+}

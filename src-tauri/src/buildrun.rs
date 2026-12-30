@@ -113,6 +113,19 @@ fn command_for(file: &str) -> AppResult<(&'static str, Vec<String>)> {
     })
 }
 
+/// Electron: `npm run build` thường chỉ biên dịch giao diện, script đóng gói mới tạo ra .exe.
+fn electron_script(dir: &Path) -> Option<&'static str> {
+    let text = std::fs::read_to_string(dir.join("package.json")).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let electron = ["dependencies", "devDependencies"]
+        .iter()
+        .any(|key| json.get(key).and_then(|d| d.get("electron")).is_some());
+    let scripts = json.get("scripts")?;
+    ["dist:win", "build:win", "dist", "make", "package:win", "package"]
+        .into_iter()
+        .find(|name| electron && scripts.get(name).is_some())
+}
+
 fn pipe(app: AppHandle, project_id: String, log: LogFile, stream: impl Read + Send + 'static) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
@@ -165,6 +178,13 @@ impl AppState {
                 }
                 if package {
                     build = build.join(&sub);
+                }
+                let mut args = args;
+                if package {
+                    if let Some(script) = electron_script(&build) {
+                        say(format!("Dự án Electron: chạy thêm script đóng gói “{}”.", script));
+                        args = vec!["/d".into(), "/c".into(), format!("npm install && npm run {}", script)];
+                    }
                 }
                 say(format!("> {} {}", program, args.join(" ")));
                 let mut command = Command::new(program);

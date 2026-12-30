@@ -44,7 +44,7 @@ Claude Project Desk ghép một studio lập trình gọn nhẹ (cây file, nhi�
 
 - WebView2 hiển thị `claude.ai` thật, **không** nhúng trình duyệt khác, **không** mở Chrome/Edge bên ngoài.
 - Khung Claude là một cửa sổ WebView2 con được gắn khít vào vùng nội dung bên phải (cùng tiến trình, cùng app), tự định vị lại khi đổi kích thước, kéo splitter hoặc thu gọn studio. Khi một hộp thoại đang mở, cửa sổ Claude tạm ẩn để không che nội dung hộp thoại và hiện lại khi đóng.
-- Nút điều hướng: **Chat mới**, **Tải lại**, sao chép link chat đã lưu. Link `claude.ai/chat/<id>` được tự động ghi nhớ cho cặp dự án + profile.
+- Nút điều hướng: **Ghim chat gốc**, **Chat mới**, **Tải lại**. Link `claude.ai/chat/<id>` đầu tiên được tự lưu làm chat gốc cho cặp dự án + profile và chỉ đổi khi bạn bấm ghim.
 
 ### Tải file về & xem lại
 
@@ -75,19 +75,54 @@ Claude Project Desk ghép một studio lập trình gọn nhẹ (cây file, nhi�
 
 ---
 
+## Mới trong 0.2.x
+
+### Cấu trúc dự án
+```
+<Tên dự án>/
+├── .claude-project.json   # "source_root": "source"
+├── source/       # mã nguồn, Git nằm ở đây
+├── build/        # bản đồng bộ của source, nơi chạy lệnh build
+├── release/      # sản phẩm, mỗi lần build một thư mục theo thời gian
+├── build-logs/   # log build, giữ 7 ngày
+└── .cpd-trash/   # file đã xóa trong app, giữ 7 ngày
+```
+Dự án cũ được app đề nghị chuyển sang cấu trúc này (có xác nhận). Bản app cũ không mở được dự án đã chuyển.
+
+### Build và Release
+- Chuột phải vào `.bat`, `.cmd`, `.ps1`, `.py`, `.sh` hoặc `package.json` → **Run build** hoặc **Build sạch**. Lệnh chạy đầu tiên được nhớ cho nút **Build**.
+- Dự án Electron: app chạy thêm script đóng gói (`dist`, `make`, `package`…) nếu có.
+- Tab **Nhật ký build** hiện 100 dòng cuối; **Copy log** chép file log đầy đủ. **Copy lỗi** chép mọi lỗi báo đỏ.
+- Tab **Release**: cây theo từng lần build; mở, mở vị trí, xóa từng file hoặc cả thư mục.
+
+### Cây file
+- **Copy source**: nén mã nguồn (bỏ `.git`, cache, `.env`) và chép file zip vào clipboard.
+- Kéo thả để di chuyển; `Ctrl+C` / `Ctrl+X` / `Ctrl+V`, `Delete`, `Ctrl+Z`, `Ctrl+Y` (khi đang chọn trong cây file).
+
+### Git
+- Push bị từ chối vì GitHub đi trước: app tự rebase; đụng nhau thì gộp và **ưu tiên bản trên máy** (không force push).
+- Chuột phải nút **Push** → **Đồng bộ 1:1**: GitHub giống hệt source (trừ `.git` và file trong `.gitignore`).
+- Tên/email commit theo tài khoản GitHub đang dùng, sửa được trong mục GitHub.
+- Terminal trong app tự dùng token đó cho `github.com`. Lưu ý: script chạy trong Terminal đọc được token.
+
+### Giao diện
+- Mở app ở cửa sổ phóng to. Thông báo hiện ở giữa thanh tiêu đề.
+- Ẩn/hiện Claude có hiệu ứng mờ dần; ẩn/hiện Studio chuyển ngay.
+- **Cài đặt → Hồ sơ Claude**: danh sách thu gọn, sắp xếp theo tên, số dự án hoặc lần dùng gần nhất.
+
 ## Cài đặt
 
 ### Yêu cầu hệ thống
 
 - Windows 10 (1809+) hoặc Windows 11, x64.
 - **WebView2 Runtime** (Windows 11 đã có sẵn; Windows 10 có thể cài từ Microsoft). Bộ cài NSIS đã kèm `embedBootstrapper` nên sẽ tự cài nếu thiếu.
-- Git for Windows **không bắt buộc để chạy studio**, nhưng cần có `git` trong `PATH` nếu dùng tính năng Git/GitHub.
+- Bộ cài `setup.exe` **đã kèm sẵn Git** (MinGit), không cần cài thêm. Bản `portable.exe` cần có `git` trong `PATH` nếu dùng Git/GitHub.
 
 ### Từ bản phát hành
 
-1. Chạy `release/Claude-Project-Desk-0.2.0-setup.exe`.
+1. Chạy `release/Claude-Project-Desk-0.2.2-setup.exe`.
 2. Bộ cài cài cho từng người dùng (`currentUser`, không cần quyền admin), tạo lối tắt Start Menu và đăng ký ứng dụng trong Windows (Add/Remove Programs).
-3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.2.0-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
+3. Hoặc dùng bản portable `release/Claude-Project-Desk-0.2.2-portable.exe` (không cần cài, vẫn dùng chung dữ liệu trong `%APPDATA%`).
 
 Bản cài NSIS dùng ngôn ngữ trình cài đặt tiếng Anh; giao diện ứng dụng là tiếng Việt.
 
@@ -129,13 +164,13 @@ build-setup.bat
 
 Script kiểm tra Node/Rust, cài dependencies nếu cần, chạy test frontend + Rust, gọi `npm run tauri build`, rồi sao chép kết quả vào:
 
-- `release\Claude-Project-Desk-0.2.0-setup.exe`
-- `release\Claude-Project-Desk-0.2.0-portable.exe`
+- `release\Claude-Project-Desk-0.2.2-setup.exe`
+- `release\Claude-Project-Desk-0.2.2-portable.exe`
 
 Sản phẩm gốc sau khi build nằm ở:
 
 - `src-tauri\target\release\claude-project-desk.exe`
-- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.2.0_x64-setup.exe`
+- `src-tauri\target\release\bundle\nsis\Claude Project Desk_0.2.2_x64-setup.exe`
 
 ### CI (GitHub Actions)
 
@@ -146,7 +181,7 @@ Workflow [`.github/workflows/build-windows.yml`](.github/workflows/build-windows
 3. `cargo test --manifest-path src-tauri/Cargo.toml --locked`
 4. `npm run tauri build`
 5. Sao chép installer + bản portable vào `release/` và upload artifact `claude-project-desk-windows`.
-6. Khi push tag dạng `v*`, tự tạo GitHub Release kèm hai file trong `release/`.
+6. Mỗi lần push lên `main` (hoặc tag `v*`), tự tạo GitHub Release kèm hai file. Tag lấy theo version trong `Cargo.toml`; nếu trùng thì thêm số phía sau, tên file `.exe` cũng vậy.
 
 ### Tạo lại icon (tùy chọn)
 
@@ -193,7 +228,7 @@ Script sinh `src-tauri/icons/*` (app icon, installer icon, ảnh NSIS) và `src/
 
 - Mỗi dự án lưu danh sách profile đã liên kết và profile đang dùng.
 - Mở **Hồ sơ** (trên thanh trên cùng hoặc menu chuột phải dự án) để liên kết/bỏ liên kết profile, đổi profile đang dùng, hoặc tạo profile mới.
-- Khi bạn đang ở một chat `claude.ai/chat/<id>`, link được lưu riêng cho cặp dự án + profile; lần sau mở lại dự án với profile đó sẽ vào đúng chat. Nút **Chat mới** mở `claude.ai/new`.
+- Chat gốc được lưu riêng cho cặp dự án + profile; lần sau mở lại sẽ vào đúng chat. Mở chat khác không ghi đè, muốn đổi thì bấm **ghim**. Nút **Chat mới** mở `claude.ai/new`.
 
 ### Thông báo & nhật ký
 

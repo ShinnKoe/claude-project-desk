@@ -29,7 +29,8 @@ import { apiCreateEntry, copyToClipboard } from '../api';
 import { invoke } from '@tauri-apps/api/core';
 import { isRunnable, runBuild } from '../build';
 import { ReleaseList } from './ReleaseList';
-import { deletePath, movePath, redoFs, undoFs } from '../fsHistory';
+import { copyOrCut, deletePath, movePath, pasteInto, redoFs, undoFs } from '../fsHistory';
+import { startTreeDrag } from '../treeDrag';
 import { useDesk } from '../store';
 import type { FileNode } from '../types';
 import { cx, errorMessage, extName, baseName } from '../utils';
@@ -411,6 +412,11 @@ export function FileTree() {
           const key = e.key.toLowerCase();
           const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]');
           if (key === 'delete' && row) void deletePath(projectId, row.dataset.path!);
+          else if (e.ctrlKey && (key === 'c' || key === 'x') && row) copyOrCut(projectId, row.dataset.path!, key === 'x');
+          else if (e.ctrlKey && key === 'v') {
+            const path = row?.dataset.path ?? '';
+            void pasteInto(projectId, row?.dataset.dir ? path : path.split('/').slice(0, -1).join('/'));
+          }
           else if (e.ctrlKey && key === 'z' && !e.shiftKey) void undoFs(projectId);
           else if (e.ctrlKey && (key === 'y' || (key === 'z' && e.shiftKey))) void redoFs(projectId);
           else return;
@@ -423,23 +429,9 @@ export function FileTree() {
           setDirMenu({ x: e.clientX, y: e.clientY, path: row.dataset.path! });
         }}
         onMouseDown={(e) => {
-          // Kéo thả bằng chuột: Tauri chặn kéo thả HTML5 trên Windows.
           const source = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
           if (e.button !== 0 || !source || !projectId) return;
-          const { clientX, clientY } = e;
-          const up = (event: MouseEvent) => {
-            window.removeEventListener('mouseup', up);
-            document.body.style.cursor = '';
-            if (Math.hypot(event.clientX - clientX, event.clientY - clientY) < 8) return;
-            const element = event.target as HTMLElement;
-            if (!element.closest('.tree-scroll')) return;
-            // Thả lên thư mục = vào thư mục đó; lên file = cùng thư mục; chỗ trống = gốc.
-            const row = element.closest<HTMLElement>('[data-path]');
-            const target = row?.dataset.path ?? '';
-            movePath(projectId, source, row?.dataset.dir ? target : target.split('/').slice(0, -1).join('/'));
-          };
-          document.body.style.cursor = 'grabbing';
-          window.addEventListener('mouseup', up);
+          startTreeDrag(e, source, (folder) => movePath(projectId, source, folder));
         }}
       >
         {dirMenu && (

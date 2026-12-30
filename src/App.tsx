@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { FolderInput, RefreshCw } from 'lucide-react';
@@ -32,7 +32,7 @@ import type {
   PaneBounds,
 } from './types';
 import { Spinner } from './components/Modal';
-import { errorMessage } from './utils';
+import { errorMessage, cx } from './utils';
 
 const MIN_PANE_SIDE = 0.2;
 const MIN_PANE_SIDE_PX = 320;
@@ -67,9 +67,32 @@ function applyClaudeNavigated(payload: ClaudeNavigatedEvent): void {
   }
 }
 
+const PANE_MS = 240;
+
+/** Giữ khung lại thêm một nhịp sau khi ẩn để kịp chạy hiệu ứng. */
+function usePresence(show: boolean) {
+  const [mounted, setMounted] = useState(show);
+  useEffect(() => {
+    if (show) {
+      setMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted(false), PANE_MS);
+    return () => window.clearTimeout(timer);
+  }, [show]);
+  return { render: show || mounted, closing: !show && mounted };
+}
+
 export default function App() {
   const ready = useDesk((s) => s.ready);
   const layoutOpen = useDesk((s) => s.layoutPending.length > 0);
+  /** Bố cục đi sau lựa chọn của người dùng: trang Claude mờ hẳn rồi khung Studio mới giãn ra. */
+  const [claudeShown, setClaudeShown] = useState(() => useDesk.getState().showClaude);
+  const [claudeFaded, setClaudeFaded] = useState(false);
+  const claudePresence = usePresence(claudeShown);
+  /** Đang trượt khung: cửa sổ WebView2 được chỉnh kích thước theo từng khung hình. */
+  const animatingRef = useRef(false);
+  const panesRef = useRef('');
   const loadError = useDesk((s) => s.loadError);
   const modal = useDesk((s) => s.modal);
   const confirm = useDesk((s) => s.confirm);
@@ -261,6 +284,7 @@ export default function App() {
   );
 
   const doClaudeSync = useCallback(() => {
+    if (animatingRef.current) return; // vòng lặp theo khung hình đang lo việc này
     const store = useDesk.getState();
     const project = selectActiveProject(store);
     const projectId = project?.id ?? null;
@@ -313,6 +337,83 @@ export default function App() {
     [],
   );
 
+  // Phải đứng trước effect đồng bộ bên dưới để cờ được bật kịp.
+  useEffect(() => {
+    const panes = `${showStudio}|${showClaude}`;
+    const previous = panesRef.current;
+    if (previous === panes) return;
+    panesRef.current = panes;
+    if (previous === '') return;
+    const claudeChanged = previous.split('|')[1] !== String(showClaude);
+    if (!claudeChanged) {
+      animatingRef.current = false;
+      setClaudeFaded(false);
+      setClaudeShown(showClaude);
+      void api.apiClaudeSetOpacity(255).catch(() => {});
+      scheduleClaudeSync();
+      return;
+    }
+    animatingRef.current = true;
+    let cancelled = false;
+    const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const fade = async (from: number, to: number) => {
+      for (let step = 1; step <= 10 && !cancelled; step++) {
+        await api.apiClaudeSetOpacity(Math.round(from + ((to - from) * step) / 10)).catch(() => {});
+        await sleep(16);
+      }
+    };
+    /** Đo khung hiện tại rồi áp cho cửa sổ Claude. */
+    const place = async (visible: boolean) => {
+      const store = useDesk.getState();
+      const project = selectActiveProject(store);
+      const profileId = project?.active_profile_id ?? null;
+      const blocked =
+        store.modal !== null || store.confirm !== null || store.dropActive || store.layoutPending.length > 0;
+      if (!project || !profileId || blocked || !store.profiles.some((p) => p.id === profileId)) return;
+      const rect = claudeBodyRef.current?.getBoundingClientRect();
+      const wide = !!rect && rect.width >= 40 && rect.height >= 40;
+      const bounds = wide
+        ? {
+            x: Math.round(rect.left),
+            y: Math.round(rect.top),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          }
+        : lastBoundsRef.current;
+      if (bounds) await callClaudeSync(project.id, profileId, bounds, visible && wide);
+    };
+    const finish = async () => {
+      if (cancelled) return;
+      await api.apiClaudeSetOpacity(255).catch(() => {});
+      animatingRef.current = false;
+      scheduleClaudeSync();
+    };
+    const toggleClaude = async () => {
+      setClaudeFaded(true);
+      if (!showClaude) {
+        await fade(255, 0);
+        if (cancelled) return;
+        await place(false);
+        setClaudeShown(false);
+        await sleep(PANE_MS + 40);
+      } else {
+        setClaudeShown(true);
+        await api.apiClaudeSetOpacity(0).catch(() => {});
+        await sleep(PANE_MS + 60); // chờ khung kéo ra xong
+        if (cancelled) return;
+        await place(true);
+        await api.apiClaudeSetOpacity(0).catch(() => {});
+        setClaudeFaded(false);
+        await fade(0, 255);
+      }
+      await finish();
+    };
+    void toggleClaude();
+    return () => {
+      cancelled = true;
+    };
+  }, [showStudio, showClaude, callClaudeSync, scheduleClaudeSync]);
+
   useEffect(() => {
     if (!ready || loadError) return;
     scheduleClaudeSync();
@@ -341,7 +442,7 @@ export default function App() {
     const observer = new ResizeObserver(() => scheduleClaudeSync());
     observer.observe(el);
     return () => observer.disconnect();
-  }, [showClaude, ready, loadError, scheduleClaudeSync]);
+  }, [claudeShown, ready, loadError, scheduleClaudeSync]);
 
   useEffect(() => {
     window.addEventListener('resize', scheduleClaudeSync);
@@ -379,8 +480,8 @@ export default function App() {
   };
 
   const suspended = modal !== null || confirm !== null || dropActive || layoutOpen;
-  const bothVisible = showStudio && showClaude;
-  const studioWidth = showClaude ? `${(studioRatio * 100).toFixed(2)}%` : '100%';
+  const bothVisible = showStudio && claudeShown;
+  const studioWidth = claudeShown ? `${(studioRatio * 100).toFixed(2)}%` : '100%';
 
   // -------------------------------------------------------------------------
   // Nội dung modal đang mở
@@ -439,7 +540,10 @@ export default function App() {
         <TopBar />
         <div className="workspace" ref={workspaceRef}>
           {showStudio && (
-            <div className="studio-wrap" style={{ width: studioWidth, flexBasis: studioWidth }}>
+            <div
+              className="studio-wrap"
+              style={{ width: studioWidth, flexBasis: studioWidth }}
+            >
               <StudioPane />
             </div>
           )}
@@ -456,8 +560,8 @@ export default function App() {
               <span className="splitter-grip v" />
             </div>
           )}
-          {showClaude && (
-            <div className="claude-wrap">
+          {claudePresence.render && (
+            <div className={cx('claude-wrap', claudePresence.closing && 'closing', claudeFaded && 'faded')}>
               <ClaudePane bodyRef={claudeBodyRef} suspended={suspended} />
             </div>
           )}
