@@ -207,7 +207,7 @@ export function ProjectRail() {
               );
             }}
           >
-            <History size={14} /> Lịch sử tải xuống
+            <History size={14} /> Lịch sử áp dụng
           </button>
           <div className="context-sep" />
           <button

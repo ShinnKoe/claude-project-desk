@@ -59,6 +59,9 @@ pub struct ReviewPlan {
     pub archive: bool,
     pub archive_name: String,
     pub stripped_root: Option<String>,
+    /// Thư mục gốc chung của ZIP (nếu có) và việc có đang giữ nó không.
+    pub root_folder: Option<String>,
+    pub keep_root: bool,
     pub items: Vec<ReviewItem>,
     pub baseline_updated_at: Option<String>,
     pub skipped_entries: Vec<String>,
@@ -795,7 +798,7 @@ fn extract_zip_to_staging(
 }
 
 impl AppState {
-    fn build_plan(&self, project_id: &str, download_id: &str) -> AppResult<StoredPlan> {
+    fn build_plan(&self, project_id: &str, download_id: &str, keep: Option<bool>) -> AppResult<StoredPlan> {
         let ctx = self.project_context(project_id)?;
         let (record, baseline) = {
             let inner = self.lock_inner()?;
@@ -835,6 +838,8 @@ impl AppState {
         let mut plan_entries: Vec<PlanEntry> = Vec::new();
         let archive = is_zip_name(&stored_path) || is_unnamed_zip(&stored_path);
         let mut stripped_root: Option<String> = None;
+        let mut root_folder: Option<String> = None;
+        let mut keep_root = false;
         let mut skipped_entries: Vec<String> = Vec::new();
 
         if archive {
@@ -857,7 +862,12 @@ impl AppState {
                         .unwrap_or(false)
                 })
             });
+            // Mặc định giữ nếu source đã có thư mục cùng tên (vd. src), nếu không thì coi là vỏ bọc.
             if let Some(root) = &strip {
+                keep_root = keep.unwrap_or_else(|| ctx.root.join(root).is_dir());
+            }
+            root_folder = strip.clone();
+            if let Some(root) = strip.as_ref().filter(|_| !keep_root) {
                 stripped_root = Some(root.clone());
                 for entry in zip_entries.iter_mut() {
                     entry.rel = entry
@@ -967,6 +977,8 @@ impl AppState {
             archive,
             archive_name: record.original_name.clone(),
             stripped_root,
+            root_folder,
+            keep_root,
             items,
             baseline_updated_at: baseline_ref.map(|b| b.updated_at.clone()),
             skipped_entries,
@@ -977,8 +989,37 @@ impl AppState {
         })
     }
 
+    #[cfg(test)]
     pub fn inspect_download(&self, project_id: &str, download_id: &str) -> AppResult<ReviewPlan> {
-        let stored = self.build_plan(project_id, download_id)?;
+        self.inspect_download_with(project_id, download_id, None)
+    }
+
+    /// Bỏ hẳn một mục chờ: xóa khỏi lịch sử và bản file app đã lưu (không đụng file gốc bên ngoài).
+    pub fn discard_download(&self, project_id: &str, download_id: &str) -> AppResult<()> {
+        let mut inner = self.lock_inner()?;
+        let index = inner
+            .downloads
+            .iter()
+            .position(|d| d.id == download_id && d.project_id == project_id)
+            .ok_or("Không tìm thấy mục này.")?;
+        let record = inner.downloads.remove(index);
+        inner.save_downloads(&self.app_data_dir)?;
+        let custom = inner.settings.downloads_root.clone().map(std::path::PathBuf::from);
+        if let Ok(file) = dunce::canonicalize(&record.stored_path) {
+            let managed = [Some(self.default_downloads_dir.clone()), custom]
+                .into_iter()
+                .flatten()
+                .filter_map(|dir| dunce::canonicalize(dir).ok())
+                .any(|dir| file.starts_with(dir));
+            if managed {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn inspect_download_with(&self, project_id: &str, download_id: &str, keep: Option<bool>) -> AppResult<ReviewPlan> {
+        let stored = self.build_plan(project_id, download_id, keep)?;
         let plan = stored.plan.clone();
         let mut cache = self
             .review_cache
@@ -989,6 +1030,8 @@ impl AppState {
     }
 
     fn cached_plan(&self, project_id: &str, download_id: &str) -> AppResult<StoredPlan> {
+        // Nếu phải dựng lại kế hoạch thì giữ nguyên lựa chọn giữ/bỏ thư mục gốc đã duyệt.
+        let mut keep = None;
         {
             let cache = self
                 .review_cache
@@ -996,6 +1039,7 @@ impl AppState {
                 .map_err(|_| "Bộ nhớ đệm duyệt file bị khóa.".to_string())?;
             if let Some(stored) = cache.get(download_id) {
                 if stored.plan.project_id == project_id {
+                    keep = Some(stored.plan.keep_root);
                     let files_ok = stored.entries.iter().all(|entry| entry.staging_path.is_file());
                     if files_ok {
                         return Ok(stored.clone());
@@ -1003,7 +1047,7 @@ impl AppState {
                 }
             }
         }
-        self.inspect_download(project_id, download_id)?;
+        self.inspect_download_with(project_id, download_id, keep)?;
         let cache = self
             .review_cache
             .lock()

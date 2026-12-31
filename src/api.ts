@@ -144,8 +144,10 @@ export const apiGithubCreateRepo = (name: string, isPrivate: boolean, descriptio
 export const apiListDownloads = (projectId: string | null) =>
   invoke<DownloadRecord[]>('list_downloads', { projectId });
 
-export const apiInspectDownload = (projectId: string, downloadId: string) =>
-  invoke<ReviewPlan>('inspect_download', { projectId, downloadId });
+export const apiInspectDownload = (projectId: string, downloadId: string, keepRoot: boolean | null = null) =>
+  invoke<ReviewPlan>('inspect_download', { projectId, downloadId, keepRoot });
+export const apiDiscardDownload = (projectId: string, downloadId: string) =>
+  invoke<void>('discard_download', { projectId, downloadId });
 
 export const apiPreviewReviewItem = (
   projectId: string,
@@ -182,6 +184,7 @@ export const apiLayoutPending = () =>
 export const apiLayoutMigrate = (projectId: string, moveFiles: boolean) =>
   invoke<void>('layout_migrate', { projectId, moveFiles });
 export const apiClaudeSetOpacity = (alpha: number) => invoke<void>('claude_set_opacity', { alpha });
+export const apiClaudeReset = () => invoke<void>('claude_reset');
 export const apiClaudePinChat = () => invoke<string>('claude_pin_chat');
 export const apiClaudeReload = () => invoke<void>('claude_reload');
 

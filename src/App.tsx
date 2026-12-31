@@ -120,7 +120,6 @@ export default function App() {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const claudeBodyRef = useRef<HTMLDivElement>(null);
   const lastBoundsRef = useRef<PaneBounds | null>(null);
-  const syncSeqRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const syncRafRef = useRef<number | null>(null);
   const lastClaudeErrorRef = useRef<string | null>(null);
@@ -264,25 +263,62 @@ export default function App() {
   // -------------------------------------------------------------------------
   // Đồng bộ cửa sổ Claude (WebView2) khớp khung .claude-pane-body
   // -------------------------------------------------------------------------
-  const callClaudeSync = useCallback(
-    async (projectId: string | null, profileId: string | null, bounds: PaneBounds | null, visible: boolean) => {
-      const seq = ++syncSeqRef.current;
+  /** Mỗi lúc chỉ một lệnh đồng bộ; bấm dồn thì chỉ giữ trạng thái mới nhất. */
+  const syncPendingRef = useRef<Parameters<typeof api.apiClaudeSync> | null>(null);
+  const syncRunningRef = useRef<Promise<void> | null>(null);
+
+  const runClaudeSync = useCallback(async () => {
+    let busySince = 0;
+    while (syncPendingRef.current) {
+      const args = syncPendingRef.current;
+      syncPendingRef.current = null;
+      let timer = 0;
       try {
-        const result = await api.apiClaudeSync(projectId, profileId, bounds, visible);
-        if (seq !== syncSeqRef.current) return;
+        const result = await Promise.race([
+          api.apiClaudeSync(...args),
+          new Promise<never>((_, reject) => {
+            timer = window.setTimeout(() => reject(new Error('CLAUDE_TIMEOUT')), 5000);
+          }),
+        ]);
+        busySince = 0;
         lastClaudeErrorRef.current = null;
-        useDesk.getState().applyClaudeSyncResult(result);
+        if (useDesk.getState().claudeStuck) useDesk.setState({ claudeStuck: false });
+        if (!syncPendingRef.current) useDesk.getState().applyClaudeSyncResult(result);
       } catch (error) {
-        if (seq !== syncSeqRef.current) return;
-        const message = errorMessage(error);
+        let message = errorMessage(error);
+        if (message.includes('CLAUDE_BUSY')) {
+          busySince ||= Date.now();
+          if (Date.now() - busySince < 5000) {
+            syncPendingRef.current ??= args;
+            await new Promise((resolve) => window.setTimeout(resolve, 150));
+            continue;
+          }
+        }
+        if (message.includes('CLAUDE_BUSY') || message.includes('CLAUDE_TIMEOUT')) {
+          useDesk.setState({ claudeStuck: true });
+          message = 'Khung Claude không phản hồi. Bấm nút Tải lại trên thanh Claude để tạo lại.';
+          syncPendingRef.current = null;
+        }
         useDesk.getState().setClaudeError(message);
         if (lastClaudeErrorRef.current !== message) {
           lastClaudeErrorRef.current = message;
           useDesk.getState().log('error', `Không đồng bộ được khung Claude: ${message}`);
         }
+      } finally {
+        window.clearTimeout(timer);
       }
+    }
+  }, []);
+
+  const callClaudeSync = useCallback(
+    (projectId: string | null, profileId: string | null, bounds: PaneBounds | null, visible: boolean) => {
+      syncPendingRef.current = [projectId, profileId, bounds, visible];
+      syncRunningRef.current ??= runClaudeSync().finally(() => {
+        syncRunningRef.current = null;
+      });
+      return syncRunningRef.current;
     },
-    [],
+    [runClaudeSync],
   );
 
   const doClaudeSync = useCallback(() => {

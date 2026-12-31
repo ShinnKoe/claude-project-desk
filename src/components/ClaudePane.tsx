@@ -9,7 +9,7 @@ import {
   SquarePen,
   UsersRound,
 } from 'lucide-react';
-import { apiClaudeOpenUrl, apiClaudePinChat, apiClaudeReload } from '../api';
+import { apiClaudeOpenUrl, apiClaudePinChat, apiClaudeReload, apiClaudeReset } from '../api';
 import { selectActiveProfile, selectActiveProject, useDesk } from '../store';
 import { cx, errorMessage } from '../utils';
 import claudeIcon from '../assets/icons/claude.png';
@@ -75,7 +75,13 @@ export function ClaudePane({ bodyRef, suspended }: ClaudePaneProps) {
     if (reloading) return;
     setReloading(true);
     try {
-      await apiClaudeReload();
+      if (useDesk.getState().claudeStuck) {
+        await apiClaudeReset();
+        useDesk.setState({ claudeStuck: false });
+        useDesk.getState().bumpClaudeSync();
+      } else {
+        await apiClaudeReload();
+      }
       log('info', 'Đã tải lại khung Claude.');
     } catch (error) {
       toast('error', errorMessage(error));

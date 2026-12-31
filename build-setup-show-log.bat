@@ -24,7 +24,7 @@ rem ===========================================================================
 cd /d "%~dp0"
 
 set "APP_NAME=Claude Project Desk"
-set "VERSION=0.2.3"
+set "VERSION=0.2.4"
 
 echo.
 echo === %APP_NAME% v%VERSION% - build installer ===

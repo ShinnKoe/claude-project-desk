@@ -125,6 +125,9 @@ pub fn validate_claude_url(raw: &str) -> AppResult<Url> {
     Ok(parsed)
 }
 
+/// Giao diện nhận ra chuỗi này để thử lại.
+const CLAUDE_BUSY: &str = "CLAUDE_BUSY";
+
 fn lock_claude(state: &AppState) -> AppResult<MutexGuard<'_, ClaudeState>> {
     state
         .claude
@@ -464,10 +467,8 @@ impl AppState {
         bounds: Option<PaneBounds>,
         visible: bool,
     ) -> AppResult<ClaudeSyncResult> {
-        let _op = self
-            .claude_op
-            .lock()
-            .map_err(|_| "Thao tác cửa sổ Claude khác đang chạy.".to_string())?;
+        let op = self.claude_op_handle()?;
+        let _op = op.try_lock().map_err(|_| CLAUDE_BUSY.to_string())?;
         let main = app
             .get_webview_window("main")
             .ok_or_else(|| "Không tìm thấy cửa sổ chính.".to_string())?;
@@ -635,10 +636,8 @@ impl AppState {
 
     pub fn claude_open_url(&self, app: &AppHandle, url: &str) -> AppResult<ClaudeSyncResult> {
         let parsed = validate_claude_url(url)?;
-        let _op = self
-            .claude_op
-            .lock()
-            .map_err(|_| "Thao tác cửa sổ Claude khác đang chạy.".to_string())?;
+        let op = self.claude_op_handle()?;
+        let _op = op.try_lock().map_err(|_| CLAUDE_BUSY.to_string())?;
         let (label, window) = {
             let claude = lock_claude(self)?;
             let info = claude
@@ -683,10 +682,8 @@ impl AppState {
 
     /// Người dùng bấm nút ghim: đặt chat đang mở làm chat gốc (ghi đè id cũ).
     pub fn claude_pin_chat(&self, app: &AppHandle) -> AppResult<String> {
-        let _op = self
-            .claude_op
-            .lock()
-            .map_err(|_| "Thao tác cửa sổ Claude khác đang chạy.".to_string())?;
+        let op = self.claude_op_handle()?;
+        let _op = op.try_lock().map_err(|_| CLAUDE_BUSY.to_string())?;
         let info = lock_claude(self)?
             .info
             .clone()
@@ -709,6 +706,18 @@ impl AppState {
             destroy_claude_window(app, &mut claude);
             claude.want_visible = false;
         }
+    }
+
+    fn claude_op_handle(&self) -> AppResult<std::sync::Arc<std::sync::Mutex<()>>> {
+        Ok(self.claude_op.lock().map_err(|_| "Khóa cửa sổ Claude bị hỏng.".to_string())?.clone())
+    }
+
+    /// Cứu khi một lệnh bị kẹt: bỏ khóa cũ, hủy cửa sổ; lần đồng bộ sau sẽ tạo lại.
+    pub fn claude_reset(&self, app: &AppHandle) -> AppResult<()> {
+        *self.claude_op.lock().map_err(|_| "Khóa cửa sổ Claude bị hỏng.".to_string())? = Default::default();
+        let mut claude = lock_claude(self)?;
+        destroy_claude_window(app, &mut claude);
+        Ok(())
     }
 
     pub fn claude_reload(&self, app: &AppHandle) -> AppResult<()> {
@@ -751,6 +760,10 @@ fn set_window_alpha(hwnd: isize, alpha: u8) {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
         }
         SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+        // Đã rõ hẳn thì gỡ chế độ trong suốt để WebView2 vẽ bình thường.
+        if alpha == 255 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !WS_EX_LAYERED);
+        }
     }
 }
 

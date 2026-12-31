@@ -47,7 +47,7 @@ export function HistoryModal({
   const openModal = useDesk((s) => s.openModal);
   const toast = useDesk((s) => s.toast);
 
-  const [projectFilter, setProjectFilter] = useState<string>(initialProjectId ?? 'all');
+  const [projectFilter, setProjectFilter] = useState<string>(initialProjectId ?? useDesk.getState().activeProjectId ?? 'all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'review' | 'applied' | 'failed'>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +135,7 @@ export function HistoryModal({
 
   return (
     <Modal
-      title="Lịch sử tải xuống"
+      title="Lịch sử áp dụng"
       subtitle="File Claude tải về, file kéo thả và file đã chọn — xem lại, áp dụng hoặc hoàn tác bất cứ lúc nào."
       icon={<History size={18} />}
       onClose={onClose}

@@ -350,7 +350,8 @@ pub struct AppState {
     pub default_downloads_dir: PathBuf,
     pub inner: Mutex<Inner>,
     pub claude: Mutex<ClaudeState>,
-    pub claude_op: Mutex<()>,
+    /// Khóa thao tác cửa sổ Claude; được thay mới khi một lệnh bị kẹt.
+    pub claude_op: Mutex<std::sync::Arc<Mutex<()>>>,
     pub apply_op: Mutex<()>,
     pub terminals: Mutex<HashMap<String, TerminalHandle>>,
     pub review_cache: Mutex<HashMap<String, StoredPlan>>,
@@ -541,7 +542,7 @@ impl AppState {
             default_downloads_dir,
             inner: Mutex::new(inner),
             claude: Mutex::new(ClaudeState::default()),
-            claude_op: Mutex::new(()),
+            claude_op: Mutex::new(Default::default()),
             apply_op: Mutex::new(()),
             terminals: Mutex::new(HashMap::new()),
             review_cache: Mutex::new(HashMap::new()),

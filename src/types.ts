@@ -201,6 +201,8 @@ export interface ReviewPlan {
   project_name: string;
   archive: boolean;
   archive_name: string;
+  root_folder?: string | null;
+  keep_root?: boolean;
   stripped_root: string | null;
   items: ReviewItem[];
   baseline_updated_at: string | null;

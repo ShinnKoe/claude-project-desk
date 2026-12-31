@@ -52,10 +52,10 @@ export function TopBar() {
           type="button"
           className="top-btn"
           onClick={() => openModal({ kind: 'history' })}
-          title="Lịch sử tải xuống — xem lại & áp dụng file Claude đã tạo"
+          title="Lịch sử áp dụng — file tải về, kéo thả hoặc đã chọn"
         >
           <History size={16} />
-          <span>Lịch sử tải</span>
+          <span>Lịch sử áp dụng</span>
           {pending.length > 0 && <span className="badge accent">{pending.length}</span>}
         </button>
         <button

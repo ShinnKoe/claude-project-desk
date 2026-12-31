@@ -184,6 +184,7 @@ interface DeskState {
 
   claude: ClaudeInfo;
   claudeSyncTick: number;
+  claudeStuck: boolean;
   publishing: PublishState;
   reveal: RevealRequest | null;
 
@@ -304,6 +305,7 @@ export const useDesk = create<DeskState>((set, get) => ({
 
   claude: { label: null, url: null, visible: false, error: null },
   claudeSyncTick: 0,
+  claudeStuck: false,
   publishing: { phase: 'idle' },
   reveal: null,
 
@@ -375,9 +377,11 @@ export const useDesk = create<DeskState>((set, get) => ({
     if (state.activeProjectId === projectId) return;
     const project = state.projects.find((p) => p.id === projectId);
     if (!project) return;
+    get().log('info', `Đổi dự án: đang gửi “${project.name}”…`);
     try {
       await api.apiSetActiveProject(projectId);
     } catch (error) {
+      get().log('error', `Đổi sang “${project.name}” thất bại: ${errorMessage(error)}`);
       get().toast('error', errorMessage(error));
       return;
     }
@@ -915,7 +919,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     if (!modal) {
       set({ modal: { kind: 'review', projectId: record.project_id, downloadId: record.id } });
     } else {
-      get().toast('info', 'File tải xong đang chờ trong Lịch sử tải xuống để xem lại & áp dụng.');
+      get().toast('info', 'File tải xong đang chờ trong Lịch sử áp dụng để xem lại & áp dụng.');
     }
   },
 

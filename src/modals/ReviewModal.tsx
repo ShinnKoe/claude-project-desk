@@ -108,6 +108,25 @@ export function ReviewModal({
   const activeKeyRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
 
+  /** null = để app tự quyết định theo cấu trúc source. */
+  const [keepRoot, setKeepRoot] = useState<boolean | null>(null);
+  const discard = () =>
+    useDesk.getState().askConfirm({
+      title: 'Bỏ file này?',
+      message: 'Mục này bị xóa khỏi lịch sử áp dụng, không ghi gì vào source. File gốc bên ngoài vẫn giữ nguyên.',
+      confirmLabel: 'Bỏ file',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          await api.apiDiscardDownload(projectId, downloadId);
+          await useDesk.getState().refreshBootstrap();
+          onClose();
+        } catch (error) {
+          useDesk.getState().toast('error', errorMessage(error));
+        }
+      },
+    });
+
   const loadPlan = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
@@ -118,7 +137,7 @@ export function ReviewModal({
     inflightRef.current.clear();
     autoSelectRef.current = null;
     try {
-      const p = await api.apiInspectDownload(projectId, downloadId);
+      const p = await api.apiInspectDownload(projectId, downloadId, keepRoot);
       if (seq !== loadSeqRef.current) return;
       const dec: Decisions = {};
       for (const item of p.items) {
@@ -136,7 +155,7 @@ export function ReviewModal({
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [projectId, downloadId]);
+  }, [projectId, downloadId, keepRoot]);
 
   useEffect(() => {
     void loadPlan();
@@ -468,10 +487,16 @@ export function ReviewModal({
               {stats.needs_target > 0 && <span className="stat needs">{stats.needs_target} cần chọn đích</span>}
               {stats.blocked > 0 && <span className="stat blocked">{stats.blocked} bị chặn</span>}
             </div>
-            {plan.stripped_root && (
-              <div className="review-note">
-                <FolderInput size={12} /> Đã tự bỏ thư mục gốc thừa <code>{plan.stripped_root}/</code> của ZIP.
-              </div>
+            {plan.root_folder && (
+              <label className="review-note">
+                <input
+                  type="checkbox"
+                  checked={!!plan.keep_root}
+                  disabled={applyBusy}
+                  onChange={(e) => setKeepRoot(e.target.checked)}
+                />
+                <FolderInput size={12} /> Giữ nguyên cấu trúc thư mục (<code>{plan.root_folder}/</code>)
+              </label>
             )}
             {plan.skipped_entries.length > 0 && (
               <div className="review-note">
@@ -786,6 +811,9 @@ export function ReviewModal({
               {stats.selected > stats.selectedApplicable ? ` (${stats.selected - stats.selectedApplicable} mục chưa đủ điều kiện)` : ''}.
               {' '}File không được chọn sẽ giữ nguyên trong source.
             </span>
+            <button type="button" className="btn ghost" onClick={discard} disabled={applyBusy}>
+              Bỏ file này
+            </button>
             <button type="button" className="btn" onClick={onClose} disabled={applyBusy}>
               Hủy
             </button>

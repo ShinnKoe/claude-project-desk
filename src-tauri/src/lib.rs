@@ -369,8 +369,14 @@ fn inspect_download(
     state: State<'_, AppState>,
     project_id: String,
     download_id: String,
+    keep_root: Option<bool>,
 ) -> Result<ReviewPlan, String> {
-    state.inspect_download(&project_id, &download_id)
+    state.inspect_download_with(&project_id, &download_id, keep_root)
+}
+
+#[tauri::command(async)]
+fn discard_download(state: State<'_, AppState>, project_id: String, download_id: String) -> Result<(), String> {
+    state.discard_download(&project_id, &download_id)
 }
 
 #[tauri::command(async)]
@@ -553,6 +559,11 @@ fn claude_pin_chat(app: AppHandle, state: State<'_, AppState>) -> Result<String,
 }
 
 #[tauri::command(async)]
+fn claude_reset(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.claude_reset(&app)
+}
+
+#[tauri::command(async)]
 fn claude_open_url(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -695,12 +706,14 @@ pub fn run() {
             github_create_repo,
             list_downloads,
             inspect_download,
+            discard_download,
             preview_review_item,
             apply_review,
             undo_apply,
             stage_dropped_files,
             claude_sync,
             claude_open_url,
+            claude_reset,
             claude_pin_chat,
             claude_set_opacity,
             build_start,
