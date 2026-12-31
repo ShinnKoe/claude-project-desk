@@ -1,3 +1,5 @@
+import { ImageView } from './ImageView';
+import { copyFile, dropDoc, isRaster } from '../imageDoc';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react';
 import type { editor as MonacoEditor } from 'monaco-editor';
@@ -109,9 +111,32 @@ export function EditorArea() {
     void saveTab(activeTab.path);
   };
 
+  const copyFileRef = useRef<() => Promise<void>>(async () => undefined);
+  copyFileRef.current = async () => {
+    if (!projectId || !activeTab || activeTab.loading || activeTab.error) return;
+    if (dirty) {
+      // Lưu trước để không dán ra bản cũ; lưu lỗi thì thôi.
+      await saveTab(activeTab.path);
+      const tab = (useDesk.getState().tabsByProject[projectId] ?? []).find((t) => t.path === activeTab.path);
+      if (tab && tab.content !== tab.savedContent) return;
+    }
+    await copyFile(projectId, activeTab.path);
+  };
+  const [svgPreview, setSvgPreview] = useState<string | null>(null);
+  const isSvg = !!activeTab && /\.svg$/i.test(activeTab.path);
+  const showImage = !!activeTab && (isRaster(activeTab.path) || (isSvg && svgPreview === activeTab.path));
+
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
+    // Ctrl+C khi không bôi đen = copy cả file. Chỉ chạy khi con trỏ đang ở trong khung soạn thảo.
+    editor.onKeyDown((e) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.keyCode !== monaco.KeyCode.KeyC) return;
+      if (!editor.getSelections()?.every((range) => range.isEmpty())) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void copyFileRef.current();
+    });
     setMountedTick((tick) => tick + 1);
   }, []);
 
@@ -288,6 +313,20 @@ export function EditorArea() {
         </div>
       )}
 
+      {!showingDiff && isSvg && activeTab && (
+        <button
+          type="button"
+          className="btn small ghost svg-toggle"
+          onClick={async () => {
+            if (svgPreview === activeTab.path) return setSvgPreview(null);
+            if (dirty) await saveTab(activeTab.path);
+            if (projectId) dropDoc(projectId, activeTab.path);
+            setSvgPreview(activeTab.path);
+          }}
+        >
+          {svgPreview === activeTab.path ? 'Xem code' : 'Xem ảnh'}
+        </button>
+      )}
       <div className="editor-body">
         {showingDiff && diff ? (
           <div className="diff-view">
@@ -330,6 +369,8 @@ export function EditorArea() {
               </div>
             )}
           </div>
+        ) : activeTab && projectId && showImage ? (
+          <ImageView key={`${projectId}/${activeTab.path}`} pid={projectId} path={activeTab.path} />
         ) : !activeTab ? (
           <div className="editor-placeholder welcome-editor">
             <div className="placeholder-glow" />

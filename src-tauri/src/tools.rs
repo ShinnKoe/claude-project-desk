@@ -187,7 +187,8 @@ pub fn purge_trash(container: &Path) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    for entry in std::fs::read_dir(container.join(".cpd-trash")).into_iter().flatten().flatten() {
+    let folders = [".cpd-trash", ".cpd-backup"].map(|name| container.join(name));
+    for entry in folders.iter().flat_map(|f| std::fs::read_dir(f).into_iter().flatten().flatten()) {
         let deleted_at = entry.file_name().to_string_lossy().parse::<u128>().ok();
         if deleted_at.is_some_and(|t| now.saturating_sub(t) > 7 * 24 * 3600 * 1000) {
             let _ = std::fs::remove_dir_all(entry.path());
@@ -254,5 +255,76 @@ impl AppState {
         }
         copy_tree(&from, &dir.join(&new_name)).map_err(|e| format!("Không dán được: {}", e))?;
         Ok(if folder.is_empty() { new_name } else { format!("{}/{}", folder, new_name) })
+    }
+}
+
+const MAX_IMAGE: u64 = 20 * 1024 * 1024;
+
+impl AppState {
+    fn image_path(&self, project_id: &str, path: &str) -> AppResult<std::path::PathBuf> {
+        let ok = !path.is_empty()
+            && Path::new(path).components().all(|c| matches!(c, Component::Normal(_)))
+            && !path.split('/').any(|p| p.eq_ignore_ascii_case(".git"))
+            && path.rsplit('.').next().is_some_and(|e| {
+                ["png", "jpg", "jpeg", "webp", "gif", "bmp", "ico", "svg"].contains(&e.to_lowercase().as_str())
+            });
+        if !ok {
+            return Err("Đường dẫn ảnh không hợp lệ.".into());
+        }
+        Ok(path.split('/').fold(self.project_context(project_id)?.root, |a, s| a.join(s)))
+    }
+
+    pub fn read_image(&self, project_id: &str, path: &str) -> AppResult<String> {
+        use base64::Engine;
+        let file = self.image_path(project_id, path)?;
+        if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_IMAGE {
+            return Err("Ảnh lớn hơn 20 MB, hãy mở bằng phần mềm ngoài.".into());
+        }
+        let data = std::fs::read(file).map_err(|e| e.to_string())?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(data))
+    }
+
+    /// Ghi ảnh. File bị ghi đè hoặc gỡ được chép vào <dự án>/.cpd-backup/<ms>/ trước.
+    pub fn write_image(
+        &self,
+        project_id: &str,
+        path: &str,
+        data: &str,
+        overwrite: bool,
+        remove: Option<&str>,
+    ) -> AppResult<()> {
+        use base64::Engine;
+        let target = self.image_path(project_id, path)?;
+        if target.exists() && !overwrite {
+            return Err(format!("Đã có file {}. Hãy đổi tên.", path));
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+        let ctx = self.project_context(project_id)?;
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let backup = ctx.file_path.parent().ok_or("Thiếu thư mục dự án.")?.join(".cpd-backup").join(millis.to_string());
+        let keep = |relative: &str, file: &Path| -> AppResult<()> {
+            let copy = relative.split('/').fold(backup.clone(), |a, s| a.join(s));
+            std::fs::create_dir_all(copy.parent().ok_or("Đường dẫn lỗi.")?).map_err(|e| e.to_string())?;
+            std::fs::copy(file, copy).map(|_| ()).map_err(|e| format!("Không backup được: {}", e))
+        };
+        if target.exists() {
+            keep(path, &target)?;
+        }
+        let old = match remove {
+            Some(relative) => {
+                let file = self.image_path(project_id, relative)?;
+                keep(relative, &file)?;
+                Some(file)
+            }
+            None => None,
+        };
+        std::fs::write(&target, bytes).map_err(|e| format!("Không ghi được ảnh: {}", e))?;
+        if let Some(file) = old {
+            std::fs::remove_file(file).map_err(|e| format!("Không gỡ được file cũ: {}", e))?;
+        }
+        Ok(())
     }
 }

@@ -1,3 +1,4 @@
+import { dropDoc, isRaster, loadDoc, saveImage } from './imageDoc';
 import { create } from 'zustand';
 import * as api from './api';
 import type {
@@ -676,6 +677,16 @@ export const useDesk = create<DeskState>((set, get) => ({
       }));
       return;
     }
+    // Ảnh do ImageView tự đọc, không nạp như file chữ.
+    if (isRaster(path)) {
+      const imageTab: OpenTab = { path, content: '', savedContent: '', hash: null, loading: false, error: null, stale: false };
+      set((s) => ({
+        tabsByProject: { ...s.tabsByProject, [pid]: [...(s.tabsByProject[pid] ?? []), imageTab] },
+        activeFileByProject: { ...s.activeFileByProject, [pid]: path },
+        viewModeByProject: { ...s.viewModeByProject, [pid]: 'code' },
+      }));
+      return;
+    }
     const loadingTab: OpenTab = {
       path,
       content: '',
@@ -792,6 +803,10 @@ export const useDesk = create<DeskState>((set, get) => ({
     if (!pid) return;
     const tab = (state.tabsByProject[pid] ?? []).find((t) => t.path === path);
     if (!tab || tab.loading || tab.error) return;
+    if (isRaster(path)) {
+      await saveImage(pid, path);
+      return;
+    }
     try {
       const file = await api.apiSaveTextFile(pid, path, tab.content, force ? null : tab.hash);
       set((s) => ({
@@ -835,6 +850,11 @@ export const useDesk = create<DeskState>((set, get) => ({
   reloadTab: async (path, silent = false) => {
     const pid = get().activeProjectId;
     if (!pid) return;
+    if (isRaster(path)) {
+      dropDoc(pid, path);
+      await loadDoc(pid, path).catch((error) => get().toast('error', errorMessage(error)));
+      return;
+    }
     try {
       const file = await api.apiReadTextFile(pid, path);
       set((s) => ({

@@ -5309,3 +5309,14 @@ button.rail-logo { background: none; border: 0; padding: 0; cursor: pointer; }
 .home-initials { display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
 .home-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .home-info small { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.image-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: grab; outline: none; background: repeating-conic-gradient(#1b2030 0 25%, #141824 0 50%) 0 0 / 20px 20px; }
+.image-stage img { user-select: none; flex: none; }
+.image-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 12px; color: var(--text-3); }
+.image-bar span { flex: 1; min-width: 0; }
+.image-form { display: flex; flex-direction: column; gap: 10px; }
+.image-form label { display: flex; align-items: center; gap: 8px; }
+.image-form select, .image-form input[type='number'], .image-form > input { padding: 4px 8px; background: var(--bg-3); color: var(--text); border: 1px solid var(--bg-4); border-radius: 6px; }
+.image-sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ctx-menu button:disabled { opacity: 0.4; cursor: default; }
+.svg-toggle { align-self: flex-end; margin: 4px 8px; }

@@ -529,6 +529,23 @@ fn delete_old_icon(state: State<'_, AppState>, project_id: String, name: String)
 }
 
 #[tauri::command(async)]
+fn read_image(state: State<'_, AppState>, project_id: String, path: String) -> Result<String, String> {
+    state.read_image(&project_id, &path)
+}
+
+#[tauri::command(async)]
+fn write_image(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+    data: String,
+    overwrite: bool,
+    remove: Option<String>,
+) -> Result<(), String> {
+    state.write_image(&project_id, &path, &data, overwrite, remove.as_deref())
+}
+
+#[tauri::command(async)]
 fn release_list(state: State<'_, AppState>, project_id: String) -> Result<Vec<release::ReleaseFile>, String> {
     state.release_list(&project_id)
 }
@@ -730,6 +747,8 @@ pub fn run() {
             list_icon_history,
             use_old_icon,
             delete_old_icon,
+            read_image,
+            write_image,
             release_list,
             release_action,
             layout_pending,
