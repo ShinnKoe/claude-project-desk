@@ -134,8 +134,31 @@ fn find_products(build: &Path, source: &Path) -> Vec<(PathBuf, PathBuf)> {
     found
 }
 
-pub fn collect(build: &Path, container: &Path) -> AppResult<usize> {
-    let found = find_products(build, &container.join("source"));
+/// Tìm theo thứ tự: thư mục chứa file build, gốc, rồi các thư mục con (Windows/, Android/…).
+fn locate(build: &Path, source: &Path, sub: &Path) -> Vec<(PathBuf, PathBuf)> {
+    if !sub.as_os_str().is_empty() {
+        let found = find_products(&build.join(sub), &source.join(sub));
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    let found = find_products(build, source);
+    if !found.is_empty() {
+        return found;
+    }
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(build).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if entry.path().is_dir() && !is_junk(&name.to_string_lossy()) {
+            all.extend(find_products(&entry.path(), &source.join(&name)));
+        }
+    }
+    all
+}
+
+/// `sub` là thư mục (tương đối với build/) chứa file build vừa chạy.
+pub fn collect(build: &Path, container: &Path, sub: &Path) -> AppResult<usize> {
+    let found = locate(build, &container.join("source"), sub);
     if found.is_empty() {
         return Ok(0);
     }
@@ -165,7 +188,19 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, "x").unwrap();
         }
-        assert_eq!(collect(&build, dir.path()).unwrap(), 1);
+        assert_eq!(collect(&build, dir.path(), Path::new("")).unwrap(), 1);
+    }
+
+    #[test]
+    fn finds_products_inside_platform_subfolder() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = dir.path().join("build");
+        let exe = build.join("Windows/dist/LightPlayer Setup.exe");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(exe, "x").unwrap();
+        for sub in ["Windows", ""] {
+            assert_eq!(collect(&build, dir.path(), Path::new(sub)).unwrap(), 1);
+        }
     }
 }
 

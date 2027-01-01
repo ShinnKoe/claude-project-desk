@@ -223,9 +223,9 @@ impl AppState {
                     // Gom từ gốc build/, kể cả khi lệnh chạy trong thư mục con.
                     let container = source.parent().ok_or("Thiếu thư mục dự án.")?;
                     let root = container.join("build");
-                    let mut count = crate::release::collect(&root, container)?;
-                    if count == 0 && build != root {
-                        count = crate::release::collect(&build, container)?;
+                    let count = crate::release::collect(&root, container, &sub)?;
+                    if count == 0 {
+                        say("Không thấy sản phẩm trong build/ (đã tìm release/, dist/, out/, bin/… kể cả thư mục con).".into());
                     }
                     say(format!("Đã gom {} file sản phẩm vào release/.", count));
                 }

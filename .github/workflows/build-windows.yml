@@ -144,4 +144,6 @@ jobs:
           body_path: release-notes.md
           files: release/*
           fail_on_unmatched_files: true
+          # Tag có -beta thì đánh dấu là bản thử nghiệm.
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-beta') }}
           generate_release_notes: true
