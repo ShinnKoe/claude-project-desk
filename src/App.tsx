@@ -23,6 +23,7 @@ import {
 } from './modals/ProjectModals';
 import { LayoutMigration } from './components/LayoutMigration';
 import { HomeScreen } from './components/HomeScreen';
+import { saveAll } from './saveAll';
 import { ReviewModal } from './modals/ReviewModal';
 import { SettingsModal } from './modals/SettingsModal';
 import { selectActiveProject, useDesk } from './store';
@@ -256,8 +257,19 @@ export default function App() {
         store.toggleBottom();
       }
     };
+    // Bắt ở pha capture để khung soạn thảo và khung ảnh không xử lý Ctrl+Shift+S như Ctrl+S.
+    const onSaveAll = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.code !== 'KeyS') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) void saveAll();
+    };
+    window.addEventListener('keydown', onSaveAll, true);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onSaveAll, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   // -------------------------------------------------------------------------

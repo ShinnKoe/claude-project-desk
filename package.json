@@ -1,7 +1,7 @@
 {
   "name": "claude-project-desk",
   "private": true,
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Claude Project Desk — studio code và Claude trong cùng một ứng dụng desktop.",
   "license": "MIT",
   "type": "module",

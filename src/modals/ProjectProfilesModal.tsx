@@ -3,6 +3,15 @@ import { Check, Link2, Plus, Unlink, UserRound, UsersRound } from 'lucide-react'
 import { apiCreateProfile, apiLinkProjectProfile, apiSetProjectActiveProfile, apiUnlinkProjectProfile } from '../api';
 import { useDesk, type ModalState } from '../store';
 import { cx, errorMessage } from '../utils';
+import { lastUsed } from '../profileUsage';
+
+type SortKey = 'least' | 'stale' | 'name';
+const SORTS: [SortKey, string][] = [
+  ['least', 'Ít dự án nhất'],
+  ['stale', 'Lâu chưa dùng nhất'],
+  ['name', 'Tên A → Z'],
+];
+const SORT_KEY = 'cpd-unlinked-sort';
 import { Modal, Notice, Spinner } from '../components/Modal';
 
 export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; onClose: () => void }) {
@@ -17,6 +26,8 @@ export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; on
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const projects = useDesk((s) => s.projects);
+  const [sort, setSort] = useState<SortKey>(() => (localStorage.getItem(SORT_KEY) as SortKey) || 'least');
 
   if (!project) {
     return (
@@ -46,7 +57,17 @@ export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; on
 
   const linkedIds = new Set(project.profiles.map((p) => p.id));
   const localById = new Map(profiles.map((p) => [p.id, p] as const));
-  const unlinked = profiles.filter((p) => !linkedIds.has(p.id));
+  const used = lastUsed();
+  const countOf = (id: string) => projects.filter((p) => p.profiles.some((r) => r.id === id)).length;
+  const unlinked = profiles
+    .filter((p) => !linkedIds.has(p.id))
+    .sort((a, b) => {
+      const byName = a.name.localeCompare(b.name, 'vi');
+      if (sort === 'least') return countOf(a.id) - countOf(b.id) || byName;
+      // Chưa ghi nhận lần dùng nào được coi là lâu nhất.
+      if (sort === 'stale') return (used[a.id] ?? 0) - (used[b.id] ?? 0) || byName;
+      return byName;
+    });
   const activeId = project.active_profile_id;
 
   const createAndLink = async () => {
@@ -112,24 +133,17 @@ export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; on
                       {isActive && <span className="badge accent">Đang dùng</span>}
                       {!local && <span className="badge warn">Chưa có trên máy này</span>}
                     </div>
-                    <small>
-                      Mã hồ sơ: <code>{ref.id}</code>
-                    </small>
-                    {local && (
-                      <small className="profile-dir" title={local.data_dir}>
-                        Dữ liệu WebView2: <code>{local.data_dir}</code>
-                      </small>
-                    )}
                     {!local && (
                       <small className="warn-text">
-                        File project tham chiếu hồ sơ từ máy khác. Tạo hồ sơ mới bên dưới rồi bỏ gắn hồ sơ này, hoặc
-                        bỏ gắn để dùng hồ sơ có sẵn trên máy.
+                        Hồ sơ từ máy khác: bỏ gắn rồi dùng hoặc tạo hồ sơ trên máy này.
                       </small>
                     )}
-                    {ref.chat_url && (
+                    {ref.chat_url ? (
                       <small className="profile-chat" title={ref.chat_url}>
-                        Link chat đã lưu: <code>{ref.chat_url}</code>
+                        <code>{ref.chat_url}</code>
                       </small>
+                    ) : (
+                      <small>Chưa lưu chat</small>
                     )}
                   </div>
                   <div className="profile-actions">
@@ -175,7 +189,23 @@ export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; on
 
         {unlinked.length > 0 && (
           <section>
-            <h3 className="section-title">Hồ sơ có sẵn trên máy này (chưa gắn)</h3>
+            <div className="profile-toolbar">
+              <h3 className="section-title">Hồ sơ có sẵn trên máy này (chưa gắn)</h3>
+              <select
+                value={sort}
+                aria-label="Sắp xếp hồ sơ chưa gắn"
+                onChange={(e) => {
+                  setSort(e.target.value as SortKey);
+                  localStorage.setItem(SORT_KEY, e.target.value);
+                }}
+              >
+                {SORTS.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="link-list">
               {unlinked.map((profile) => (
                 <div key={profile.id} className="link-row">
@@ -185,7 +215,7 @@ export function ProjectProfilesModal({ modal, onClose }: { modal: ModalState; on
                   <div className="profile-info">
                     <strong>{profile.name}</strong>
                     <small title={profile.data_dir}>
-                      <code>{profile.id}</code>
+                      {countOf(profile.id)} dự án · <code>{profile.id}</code>
                     </small>
                   </div>
                   <button
